@@ -1,0 +1,40 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer utilities {
+  /* Collapsed sidebar width */
+  .sidebar-collapsed {
+    @apply w-16;
+  }
+
+  /* Hide label smoothly */
+  .sidebar-collapsed .sidebar-label {
+    @apply opacity-0 scale-0 hidden;
+  }
+
+  /* Keep icons centered */
+  .sidebar-collapsed .sidebar-btn {
+    @apply justify-center px-0;
+  }
+
+  /* Main content shift when sidebar collapsed */
+  .main-collapsed {
+    @apply ml-16; /* match collapsed sidebar width */
+  }
+
+  /* Background image for AMA logo */
+  .bg-ama-logo {
+    background-image: url("../img/ama_logo.png");
+    background-repeat: no-repeat;
+    background-position: top center;
+    background-size: 200px auto; /* default mobile size */
+  }
+
+  /* Medium / desktop screens */
+  @screen md {
+    .bg-ama-logo {
+      background-size: 950px auto; /* bigger image on desktop */
+    }
+  }
+}

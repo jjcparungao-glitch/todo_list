@@ -1,0 +1,26 @@
+# node_modules
+node_modules/
+# pycache
+__pycache__/
+*.py[cod]
+# env files
+.env
+.env.local
+.env.*.local
+#venv
+venv/
+# log files
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+# OS files
+.DS_Store
+Thumbs.db   
+#db
+*.sqlite3
+*.db
+#git
+.git/
+# IDE files
+.vscode/    
