@@ -11,16 +11,14 @@ def create_app():
     app = Flask(__name__)
 
     # --- Config ---
-    app.config['SECRET_KEY'] = os.getenv('SECRET_KEY')
+    app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'devsecret')
     app.config['JWT_SECRET_KEY'] = os.getenv('JWT_SECRET', 'devsecret')
     app.config['JWT_ACCESS_TOKEN_EXPIRES'] = timedelta(minutes=int(os.getenv('JWT_EXP_MINUTES', 15)))
-    app.config['JWT_REFRESH_TOKEN_EXPIRES'] = timedelta(days=int(os.getenv('REFRESH_EXP_DAYS', 1)))
+    app.config['JWT_REFRESH_TOKEN_EXPIRES'] = timedelta(days=int(os.getenv('REFRESH_EXP_DAYS', 7)))
     app.config['JWT_TOKEN_LOCATION'] = ['cookies']
     app.config['JWT_COOKIE_SECURE'] = False
     app.config['JWT_COOKIE_SAMESITE'] = 'Lax'
     app.config['JWT_COOKIE_CSRF_PROTECT'] = True
-    app.config['JWT_ACCESS_COOKIE_PATH'] = '/'
-    app.config['JWT_REFRESH_COOKIE_PATH'] = '/'
     app.config["JWT_ACCESS_COOKIE_NAME"] = "access_token_cookie"
     app.config["JWT_REFRESH_COOKIE_NAME"] = "refresh_token_cookie"
     app.config["JWT_ACCESS_CSRF_COOKIE_NAME"] = "csrf_access_token"
@@ -30,17 +28,14 @@ def create_app():
     jwt = JWTManager(app)
 
     @jwt.token_in_blocklist_loader
-    def token_in_blocklist(jwt_header, jwt_payload):
+    def check_if_token_revoked(jwt_header, jwt_payload):
         jti = jwt_payload.get("jti")
         try:
             db = get_db()
-            with db:
-                cur = db.execute("SELECT 1 FROM token_blocklist WHERE jti = ?", (jti,))
-                result = cur.fetchone()
-                return result is not None
-        except Exception as e:
-            print(f"Error checking token blocklist: {e}")
-            return True  # Fail-safe: block token if DB fails
+            cur = db.execute("SELECT 1 FROM token_blocklist WHERE jti = ?", (jti,))
+            return cur.fetchone() is not None
+        except:
+            return True  # fail-safe: block token if DB fails
 
     # --- Blueprints ---
     from routes.auth import auth
@@ -56,7 +51,6 @@ def create_app():
     app.register_blueprint(reports, url_prefix='/api/admin/reports')
 
     # --- Error Handlers ---
-    
     @app.errorhandler(404)
     def not_found(e):
         return render_template('404.html'), 404
@@ -69,6 +63,12 @@ def create_app():
     def internal_error(e):
         return jsonify({'success': False, 'message': 'Internal server error'}), 500
 
+    if app.config.get('ENV') == 'production':
+        @app.errorhandler(Exception)
+        def handle_exception(e):
+            app.logger.error(f"Unhandled exception: {str(e)}")
+            return jsonify({"success": False, "message": "Internal server error"}), 500
+
     # --- Teardown ---
     @app.teardown_appcontext
     def teardown_db(exception):
@@ -78,18 +78,18 @@ def create_app():
     @app.after_request
     def set_secure_headers(response):
         response.headers['Content-Security-Policy'] = (
-        "default-src 'self'; "
-        "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; "
-        "script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
-        "font-src 'self' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net data:; "
-        "connect-src 'self' https://cdn.jsdelivr.net; "
-        "img-src 'self' data:; "
-        "object-src 'none'; "
-        "frame-ancestors 'none'; "
-        "base-uri 'self'; "
-        "form-action 'self'; "
-        "upgrade-insecure-requests;"
+            "default-src 'self'; "
+            "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; "
+            "script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
+            "font-src 'self' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net data:; "
+            "connect-src 'self' https://cdn.jsdelivr.net; "
+            "img-src 'self' data:; "
+            "object-src 'none'; "
+            "frame-ancestors 'none'; "
+            "base-uri 'self'; "
+            "form-action 'self'; "
+            "upgrade-insecure-requests;"
         )
-        return response  
+        return response
 
-    return app  
+    return app
