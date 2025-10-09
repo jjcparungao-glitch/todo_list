@@ -39,16 +39,14 @@ def create_task():
 
         title = data.get('title')
         description = data.get('description', '')
-        allocated_time = data.get('allocated_time')  # in minutes
 
-        if not title or not allocated_time:
-            return jsonify({'success': False, 'message': 'Title and duration are required'}), 400
+        if not title:
+            return jsonify({'success': False, 'message': 'Title is required'}), 400
 
-        remaining_time = allocated_time * 60  # convert to seconds
         cursor.execute("""
-            INSERT INTO tasks (user_id, title, description, allocated_time, remaining_time, status)
-            VALUES (?, ?, ?, ?, ?, 'pending')
-        """, (user_id, title, description, allocated_time, remaining_time))
+            INSERT INTO tasks (user_id, title, description, status)
+            VALUES (?, ?, ?, 'pending')
+        """, (user_id, title, description))
         task_id = cursor.lastrowid
         
         db.commit()
@@ -57,8 +55,6 @@ def create_task():
             'id': task_id,
             'title': title,
             'description': description,
-            'allocated_time': allocated_time,
-            'remaining_time': remaining_time,
             'status': 'pending'
         }
         cursor.execute('INSERT INTO activity_logs (user_id, action) VALUES (?, ?)', (user_id, f'created task {task_id}'))
@@ -92,14 +88,9 @@ def start_existing_task(task_id):
             WHERE id = ? AND user_id = ?
         """, (now, now, task_id, user_id))
 
-        # Create a session record
-        cursor.execute("""
-            INSERT INTO task_sessions (task_id, user_id, start_time)
-            VALUES (?, ?, ?)
-        """, (task_id, user_id, now))
-
         # Log activity
-        cursor.execute("INSERT INTO activity_logs (user_id, action) VALUES (?, ?)", (user_id, f'started task {task_id}'))
+        cursor.execute("INSERT INTO activity_logs (user_id, action) VALUES (?, ?)", 
+                     (user_id, f'started task {task_id}'))
         db.commit()
 
         task = fetch_task(cursor, task_id, user_id)
@@ -110,87 +101,87 @@ def start_existing_task(task_id):
         return jsonify({'success': False, 'message': 'Internal server error'}), 500
 
 
-#  Pause task
-@users.route('/pause/<int:task_id>', methods=['PUT'])
-@jwt_required()
-def pause_task(task_id):
-    try:
-        db = get_db()
-        cursor = db.cursor()
-        user_id = get_jwt_identity()
-        data = request.get_json()
-        now = datetime.now(timezone.utc).isoformat()
+# #  Pause task
+# @users.route('/pause/<int:task_id>', methods=['PUT'])
+# @jwt_required()
+# def pause_task(task_id):
+#     try:
+#         db = get_db()
+#         cursor = db.cursor()
+#         user_id = get_jwt_identity()
+#         data = request.get_json()
+#         now = datetime.now(timezone.utc).isoformat()
 
-        remaining_time = data.get('remaining_time')
-        if remaining_time is None or not isinstance(remaining_time, (int, float)):
-            return jsonify({'success': False, 'message': 'remaining_time is required and must be a number'}), 400
+#         remaining_time = data.get('remaining_time')
+#         if remaining_time is None or not isinstance(remaining_time, (int, float)):
+#             return jsonify({'success': False, 'message': 'remaining_time is required and must be a number'}), 400
 
-        # Update task
-        cursor.execute("""
-            UPDATE tasks 
-            SET remaining_time = ?, status = 'paused', updated_at = ? 
-            WHERE id = ? AND user_id = ?
-        """, (remaining_time, now, task_id, user_id))
+#         # Update task
+#         cursor.execute("""
+#             UPDATE tasks 
+#             SET remaining_time = ?, status = 'paused', updated_at = ? 
+#             WHERE id = ? AND user_id = ?
+#         """, (remaining_time, now, task_id, user_id))
 
-        # End current session (if exists)
-        cursor.execute("""
-            SELECT id, start_time FROM task_sessions
-            WHERE task_id = ? AND user_id = ? AND end_time IS NULL
-            ORDER BY start_time DESC LIMIT 1
-        """, (task_id, user_id))
-        session = cursor.fetchone()
-        if session:
-            start_time = datetime.fromisoformat(session['start_time'].replace('Z', '+00:00'))
-            duration_minutes = round((datetime.now(timezone.utc) - start_time).total_seconds() / 60, 2)
-            cursor.execute("""
-                UPDATE task_sessions
-                SET end_time = ?, duration_minutes = ?
-                WHERE id = ?
-            """, (now, duration_minutes, session['id']))
+#         # End current session (if exists)
+#         cursor.execute("""
+#             SELECT id, start_time FROM task_sessions
+#             WHERE task_id = ? AND user_id = ? AND end_time IS NULL
+#             ORDER BY start_time DESC LIMIT 1
+#         """, (task_id, user_id))
+#         session = cursor.fetchone()
+#         if session:
+#             start_time = datetime.fromisoformat(session['start_time'].replace('Z', '+00:00'))
+#             duration_minutes = round((datetime.now(timezone.utc) - start_time).total_seconds() / 60, 2)
+#             cursor.execute("""
+#                 UPDATE task_sessions
+#                 SET end_time = ?, duration_minutes = ?
+#                 WHERE id = ?
+#             """, (now, duration_minutes, session['id']))
 
-        cursor.execute("INSERT INTO activity_logs (user_id, action) VALUES (?, ?)", (user_id, f'paused task {task_id}'))
-        db.commit()
+#         cursor.execute("INSERT INTO activity_logs (user_id, action) VALUES (?, ?)", (user_id, f'paused task {task_id}'))
+#         db.commit()
 
-        task = fetch_task(cursor, task_id, user_id)
-        return jsonify({'success': True, 'message': 'Task paused successfully', 'task': task}), 200
+#         task = fetch_task(cursor, task_id, user_id)
+#         return jsonify({'success': True, 'message': 'Task paused successfully', 'task': task}), 200
 
-    except Exception as e:
-        logger.error(f"Error pausing task: {str(e)}")
-        return jsonify({'success': False, 'message': 'Internal server error'}), 500
+#     except Exception as e:
+#         logger.error(f"Error pausing task: {str(e)}")
+#         return jsonify({'success': False, 'message': 'Internal server error'}), 500
 
 
 #  Resume task
-@users.route('/resume/<int:task_id>', methods=['PUT'])
-@jwt_required()
-def resume_task(task_id):
-    try:
-        db = get_db()
-        cursor = db.cursor()
-        user_id = get_jwt_identity()
-        now = datetime.now(timezone.utc).isoformat()
+# @users.route('/resume/<int:task_id>', methods=['PUT'])
+# @jwt_required()
+# def resume_task(task_id):
+#     try:
+#         db = get_db()
+#         cursor = db.cursor()
+#         user_id = get_jwt_identity()
+#         now = datetime.now(timezone.utc).isoformat()
 
-        # Update task
-        cursor.execute("""
-            UPDATE tasks 
-            SET status = 'in-progress', updated_at = ?, start_time = ?
-            WHERE id = ? AND user_id = ?
-        """, (now, now, task_id, user_id))
+#         # Update task
+#         cursor.execute("""
+#             UPDATE tasks 
+#             SET status = 'in-progress', updated_at = ?, start_time = ?
+#             WHERE id = ? AND user_id = ?
+#         """, (now, now, task_id, user_id))
 
-        # Start a new session
-        cursor.execute("""
-            INSERT INTO task_sessions (task_id, user_id, start_time)
-            VALUES (?, ?, ?)
-        """, (task_id, user_id, now))
+#         # Start a new session
+#         cursor.execute("""
+#             INSERT INTO task_sessions (task_id, user_id, start_time)
+#             VALUES (?, ?, ?)
+#         """, (task_id, user_id, now))
 
-        cursor.execute("INSERT INTO activity_logs (user_id, action) VALUES (?, ?)", (user_id, f'resumed task {task_id}'))
-        db.commit()
+#         cursor.execute("INSERT INTO activity_logs (user_id, action) VALUES (?, ?)", (user_id, f'resumed task {task_id}'))
+#         db.commit()
 
-        task = fetch_task(cursor, task_id, user_id)
-        return jsonify({'success': True, 'message': 'Task resumed successfully', 'task': task}), 200
+#         task = fetch_task(cursor, task_id, user_id)
+#         return jsonify({'success': True, 'message': 'Task resumed successfully', 'task': task}), 200
 
-    except Exception as e:
-        logger.error(f"Error resuming task: {str(e)}")
-        return jsonify({'success': False, 'message': 'Internal server error'}), 500
+#     except Exception as e:
+#         logger.error(f"Error resuming task: {str(e)}")
+#         return jsonify({'success': False, 'message': 'Internal server error'}), 500
 
 #  Stop/complete task
 @users.route('/stop/<int:task_id>', methods=['PUT'])
@@ -200,35 +191,17 @@ def stop_task(task_id):
         db = get_db()
         cursor = db.cursor()
         user_id = get_jwt_identity()
-        data = request.get_json()
         now = datetime.now(timezone.utc).isoformat()
-
-        remaining_time = data.get('remaining_time', 0)
 
         # Update task
         cursor.execute("""
             UPDATE tasks 
-            SET remaining_time = ?, status = 'completed', end_time = ?, updated_at = ?
+            SET status = 'completed', end_time = ?, updated_at = ?
             WHERE id = ? AND user_id = ?
-        """, (remaining_time, now, now, task_id, user_id))
+        """, (now, now, task_id, user_id))
 
-        # Close the current session (if any)
-        cursor.execute("""
-            SELECT id, start_time FROM task_sessions
-            WHERE task_id = ? AND user_id = ? AND end_time IS NULL
-            ORDER BY start_time DESC LIMIT 1
-        """, (task_id, user_id))
-        session = cursor.fetchone()
-        if session:
-            start_time = datetime.fromisoformat(session['start_time'].replace('Z', '+00:00'))
-            duration_minutes = round((datetime.now(timezone.utc) - start_time).total_seconds() / 60, 2)
-            cursor.execute("""
-                UPDATE task_sessions
-                SET end_time = ?, duration_minutes = ?
-                WHERE id = ?
-            """, (now, duration_minutes, session['id']))
-
-        cursor.execute("INSERT INTO activity_logs (user_id, action) VALUES (?, ?)", (user_id, f'completed task {task_id}'))
+        cursor.execute("INSERT INTO activity_logs (user_id, action) VALUES (?, ?)", 
+                     (user_id, f'completed task {task_id}'))
         db.commit()
 
         task = fetch_task(cursor, task_id, user_id)
@@ -251,7 +224,7 @@ def get_user_active_task():
         # Get active task
         cursor.execute("""
             SELECT * FROM tasks 
-            WHERE user_id = ? AND status IN ('in-progress', 'paused')
+            WHERE user_id = ? AND status IN ('in-progress')
             ORDER BY updated_at DESC LIMIT 1
         """, (user_id,))
         
@@ -338,21 +311,22 @@ def edit_task(task_id):
 
         title = data.get('title')
         description = data.get('description')
-        allocated_time = data.get('allocated_time')  # in minutes
 
-        if not title or not allocated_time:
-            return jsonify({'success': False, 'message': 'Title and duration are required'}), 400
+        if not title:
+            return jsonify({'success': False, 'message': 'Title is required'}), 400
 
-        remaining_time = allocated_time * 60  # convert to seconds
         now = datetime.now(timezone.utc).isoformat()
         cursor.execute("""
             UPDATE tasks 
-            SET title = ?, description = ?, allocated_time = ?, remaining_time = ?, updated_at = ?
+            SET title = ?, description = ?, updated_at = ?
             WHERE id = ? AND user_id = ?
-        """, (title, description, allocated_time, remaining_time, now, task_id, user_id))
+        """, (title, description, now, task_id, user_id))
+        
         if cursor.rowcount == 0:
             return jsonify({'success': False, 'message': 'Task not found'}), 404
-        cursor.execute(f'INSERT INTO activity_logs (user_id, action) VALUES (?, ?)', (user_id, f'edited task {task_id}'))
+            
+        cursor.execute('INSERT INTO activity_logs (user_id, action) VALUES (?, ?)', 
+                     (user_id, f'edited task {task_id}'))
         db.commit()
 
         # Return updated task

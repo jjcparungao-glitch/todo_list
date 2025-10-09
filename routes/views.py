@@ -28,6 +28,13 @@ def index():
 
 @views.route('/init', methods=['GET'])
 def setup_admin_page():
+    ident, claims = current_user()
+    role = claims.get('role')
+    if ident and role:
+        if role == 'admin':
+            return redirect(url_for('views.admin_dashboard'))
+        elif role == 'user':
+            return redirect(url_for('views.user_dashboard'))
     db = get_db()
     cursor = db.cursor()
     cursor.execute("SELECT COUNT(*) AS admin_count FROM users WHERE role = 'admin'")

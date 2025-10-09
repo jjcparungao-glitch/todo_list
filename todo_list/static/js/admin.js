@@ -85,21 +85,23 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // Sidebar collapse/expand
-  enlargeBtn.addEventListener("click", () => {
-    sidebar.classList.add("sidebar-collapsed");
-    mainContent.classList.add("main-collapsed");
-    enlargeBtn.classList.add("hidden");
-    minimizeBtn.classList.remove("hidden");
-    sidebarTitle.classList.add("opacity-0", "scale-0", "hidden");
-  });
+enlargeBtn.addEventListener("click", () => {
+  sidebar.classList.add("sidebar-collapsed");
+  mainContent.classList.add("main-collapsed");  
+  mainContent.classList.remove("md:ml-64");    
+  enlargeBtn.classList.add("hidden");
+  minimizeBtn.classList.remove("hidden");
+  sidebarTitle.classList.add("opacity-0", "scale-0", "hidden");
+});
 
-  minimizeBtn.addEventListener("click", () => {
-    sidebar.classList.remove("sidebar-collapsed");
-    mainContent.classList.remove("main-collapsed");
-    minimizeBtn.classList.add("hidden");
-    enlargeBtn.classList.remove("hidden");
-    sidebarTitle.classList.remove("opacity-0", "scale-0", "hidden");
-  });
+minimizeBtn.addEventListener("click", () => {
+  sidebar.classList.remove("sidebar-collapsed");
+  mainContent.classList.remove("main-collapsed"); 
+  mainContent.classList.add("md:ml-64");        
+  minimizeBtn.classList.add("hidden");
+  enlargeBtn.classList.remove("hidden");
+  sidebarTitle.classList.remove("opacity-0", "scale-0", "hidden");
+});
 
   // --- Default Dashboard View ---
   const dashboardButton = document.getElementById("dashboard-btn");

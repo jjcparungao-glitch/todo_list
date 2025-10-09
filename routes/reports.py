@@ -18,6 +18,8 @@ def get_totals():
                 (SELECT COUNT(*) FROM users) AS total_users,
                 (SELECT COUNT(*) FROM users WHERE status='active') AS active_users,
                 (SELECT COUNT(*) FROM tasks) AS total_tasks,
+                (SELECT COUNT(*) FROM tasks WHERE status='completed') AS completed_tasks,
+                (SELECT COUNT(*) FROM tasks WHERE status='in_progress') AS ongoing_tasks,
                 (SELECT COUNT(*) FROM activity_logs) AS total_logs
         """)
         
@@ -28,6 +30,8 @@ def get_totals():
             'total_users': result['total_users'],
             'active_users': result['active_users'],
             'total_tasks': result['total_tasks'],
+            'completed_tasks': result['completed_tasks'],
+            'ongoing_tasks': result['ongoing_tasks'],
             'total_logs': result['total_logs']
         }), 200
     except Exception as e:
@@ -163,7 +167,7 @@ def get_recent_activity():
             
         return jsonify({
             'success': True,
-            'activity': activity_logs
+            'logs': activity_logs
         }), 200
     except Exception as e:
         logger.error(f"Error fetching recent activity: {str(e)}")
@@ -176,14 +180,9 @@ def average_completion_time():
         db = get_db()
         cursor = db.cursor()
         cursor.execute("""
-            SELECT ROUND(AVG(total_duration), 2) AS avg_minutes
-            FROM (
-                SELECT t.id, SUM(s.duration_minutes) AS total_duration
-                FROM tasks t
-                JOIN task_sessions s ON t.id = s.task_id
-                WHERE t.status = 'completed'
-                GROUP BY t.id
-            );
+            SELECT ROUND(AVG((julianday(end_time) - julianday(start_time)) * 24 * 60), 2) AS avg_minutes
+            FROM tasks
+            WHERE status = 'completed' AND start_time IS NOT NULL AND end_time IS NOT NULL
         """)
         result = cursor.fetchone()
         avg_minutes = result['avg_minutes'] or 0
@@ -192,7 +191,6 @@ def average_completion_time():
             'average_completion_time_minutes': avg_minutes,
             'average_completion_time_hours': round(avg_minutes / 60, 2)
         }), 200
-
     except Exception as e:
         logger.error(f"Error fetching average completion time: {str(e)}")
         return jsonify({'success': False, 'message': 'Failed to fetch average completion time'}), 500
@@ -317,17 +315,22 @@ def get_avg_tasks_per_user():
         db = get_db()
         cursor = db.cursor()
         
-        # Updated query to include completion percentage and hours worked
+        # Updated query: calculate hours worked using start_time and end_time
         query = """
             SELECT 
                 u.full_name, 
                 COUNT(t.id) AS task_count,
                 ROUND(SUM(CASE WHEN t.status = 'completed' THEN 1 ELSE 0 END) * 100.0 / 
                     NULLIF(COUNT(t.id), 0), 1) AS completion_rate,
-                ROUND(SUM(IFNULL(ts.duration_minutes, 0)) / 60.0, 2) AS hours_worked
+                ROUND(SUM(
+                    CASE 
+                        WHEN t.status = 'completed' AND t.start_time IS NOT NULL AND t.end_time IS NOT NULL
+                        THEN (julianday(t.end_time) - julianday(t.start_time)) * 24
+                        ELSE 0
+                    END
+                ), 2) AS hours_worked
             FROM users u
             LEFT JOIN tasks t ON u.id = t.user_id
-            LEFT JOIN task_sessions ts ON t.id = ts.task_id
             WHERE u.role = 'user'
         """
         
@@ -366,12 +369,13 @@ def get_avg_tasks_per_user():
         return jsonify({
             'success': True,
             'avg_tasks': avg_tasks,
-            'data': user_data  # Changed from user_data to data to match frontend expectation
+            'data': user_data
         }), 200
         
     except Exception as e:
         logger.error(f"Error calculating average tasks per user: {str(e)}")
         return jsonify({'success': False, 'message': 'Failed to calculate average tasks per user'}), 500
+    
 @reports.route('/productivity-score', methods=['GET'])
 @jwt_required()
 @admin_required
@@ -434,31 +438,25 @@ def get_productive_hours():
     try:
         db = get_db()
         cursor = db.cursor()
-        
         cursor.execute("""
             SELECT
                 u.full_name,
-                SUM(ts.duration_minutes) / 60.0 AS total_hours
+                SUM((julianday(t.end_time) - julianday(t.start_time)) * 24) AS total_hours
             FROM users u
             LEFT JOIN tasks t ON u.id = t.user_id
-            LEFT JOIN task_sessions ts ON t.id = ts.task_id
-            WHERE ts.duration_minutes IS NOT NULL
+            WHERE t.status = 'completed' AND t.start_time IS NOT NULL AND t.end_time IS NOT NULL
             GROUP BY u.id
             ORDER BY total_hours DESC
         """)
-        
         results = cursor.fetchall()
-        
         labels = []
         data = []
         total_hours = 0
-        
         for row in results:
             labels.append(row['full_name'])
-            hours = round(row['total_hours'], 2)
+            hours = round(row['total_hours'] or 0, 2)
             data.append(hours)
             total_hours += hours
-        
         return jsonify({
             'success': True,
             'labels': labels,
@@ -468,6 +466,7 @@ def get_productive_hours():
     except Exception as e:
         logger.error(f"Error calculating productive hours: {str(e)}")
         return jsonify({'success': False, 'message': 'Failed to calculate productive hours'}), 500
+    
 @reports.route('/peak-hours', methods=['GET'])
 @jwt_required()
 @admin_required
