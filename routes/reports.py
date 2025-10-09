@@ -305,7 +305,7 @@ def get_activity_heatmap():
         logger.error(f"Error fetching activity heatmap: {str(e)}")
         return jsonify({'success': False, 'message': 'Failed to fetch activity heatmap'}), 500
 
-@reports.route('/avg-tasks-per-user', methods=['GET'])
+@reports.route('/avg-tasks', methods=['GET'])
 @jwt_required()
 @admin_required
 def get_avg_tasks_per_user():
@@ -317,22 +317,27 @@ def get_avg_tasks_per_user():
         db = get_db()
         cursor = db.cursor()
         
+        # Updated query to include completion percentage and hours worked
         query = """
             SELECT 
                 u.full_name, 
-                COUNT(t.id) AS task_count
+                COUNT(t.id) AS task_count,
+                ROUND(SUM(CASE WHEN t.status = 'completed' THEN 1 ELSE 0 END) * 100.0 / 
+                    NULLIF(COUNT(t.id), 0), 1) AS completion_rate,
+                ROUND(SUM(IFNULL(ts.duration_minutes, 0)) / 60.0, 2) AS hours_worked
             FROM users u
             LEFT JOIN tasks t ON u.id = t.user_id
+            LEFT JOIN task_sessions ts ON t.id = ts.task_id
             WHERE u.role = 'user'
         """
         
         params = []
         if start_date:
-            query += " AND t.created_at >= ? "
+            query += " AND (t.created_at >= ? OR t.created_at IS NULL)"
             params.append(start_date)
             
         if end_date:
-            query += " AND t.created_at <= ? "
+            query += " AND (t.created_at <= ? OR t.created_at IS NULL)"
             params.append(end_date)
             
         query += " GROUP BY u.id ORDER BY task_count DESC"
@@ -345,18 +350,28 @@ def get_avg_tasks_per_user():
         total_tasks = sum(r['task_count'] for r in results)
         avg_tasks = round(total_tasks / total_users if total_users > 0 else 0, 2)
         
+        user_data = []
+        for row in results:
+            # Skip users with no tasks if we're applying filters
+            if (start_date or end_date) and not row['task_count']:
+                continue
+                
+            user_data.append({
+                'user': row['full_name'],
+                'tasks': row['task_count'],
+                'completion': row['completion_rate'] or 0,
+                'hours': row['hours_worked'] or 0
+            })
+        
         return jsonify({
             'success': True,
             'avg_tasks': avg_tasks,
-            'user_data': [{
-                'name': r['full_name'],
-                'tasks': r['task_count']
-            } for r in results]
+            'data': user_data  # Changed from user_data to data to match frontend expectation
         }), 200
+        
     except Exception as e:
         logger.error(f"Error calculating average tasks per user: {str(e)}")
         return jsonify({'success': False, 'message': 'Failed to calculate average tasks per user'}), 500
-
 @reports.route('/productivity-score', methods=['GET'])
 @jwt_required()
 @admin_required

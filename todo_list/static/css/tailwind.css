@@ -38,7 +38,29 @@
     }
   }
   .grid-cols-25 {
-  grid-template-columns: auto repeat(24, 1fr);
-}
+    grid-template-columns: auto repeat(24, 1fr);
+  }
+  
+  @media (max-width: 640px) {
+  #activityHeatmap .grid-cols-25 {
+    grid-template-columns: auto repeat(24, minmax(14px, 1fr));
+  }
+  .responsive-table {
+    @apply w-full overflow-x-auto;
+  }
 
+  /* Responsive form elements */
+  .responsive-form-container {
+    @apply w-full max-w-lg mx-auto;
+  }
+
+  /* Responsive charts */
+  .chart-container {
+    @apply w-full h-[300px] md:h-[400px];
+  }
+
+  /* Task timer container */
+  .timer-container {
+    @apply w-full sm:w-[420px] mx-auto;
+  }
 }

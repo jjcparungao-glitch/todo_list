@@ -172,9 +172,9 @@ def resume_task(task_id):
         # Update task
         cursor.execute("""
             UPDATE tasks 
-            SET status = 'in-progress', updated_at = ?
+            SET status = 'in-progress', updated_at = ?, start_time = ?
             WHERE id = ? AND user_id = ?
-        """, (now, task_id, user_id))
+        """, (now, now, task_id, user_id))
 
         # Start a new session
         cursor.execute("""

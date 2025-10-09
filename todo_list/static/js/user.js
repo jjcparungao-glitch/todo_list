@@ -17,6 +17,49 @@ document.addEventListener("DOMContentLoaded", () => {
   const sections = document.querySelectorAll("main section");
   const mainContent = document.getElementById("main-content");
   const navButtons = document.querySelectorAll(".sidebar-btn");
+  // Mobile menu elements
+  const mobileMenuBtn = document.getElementById("mobile-menu-btn");
+  const mobileMenu = document.getElementById("mobile-menu");
+  const mobileNavButtons = document.querySelectorAll(".mobile-nav-btn");
+
+  // Toggle mobile menu
+  if (mobileMenuBtn) {
+    mobileMenuBtn.addEventListener("click", () => {
+      mobileMenu.classList.toggle("visible");
+      mobileMenu.classList.toggle("hidden");
+    });
+  }
+
+  // Mobile nav buttons functionality
+  mobileNavButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const targetId = button.dataset.target;
+
+      // Hide mobile menu after selection on small screens
+      mobileMenu.classList.add("hidden");
+      mobileMenu.classList.remove("visible");
+
+      // Show selected section
+      sections.forEach((section) => section.classList.add("hidden"));
+      const targetSection = document.getElementById(targetId);
+      if (targetSection) targetSection.classList.remove("hidden");
+
+      // Highlight selected button in mobile nav
+      mobileNavButtons.forEach((btn) =>
+        btn.classList.remove("bg-gray-200", "text-red-700", "font-semibold")
+      );
+      button.classList.add("bg-gray-200", "text-red-700", "font-semibold");
+
+      // Also update the desktop sidebar selection
+      navButtons.forEach((btn) => {
+        if (btn.dataset.target === targetId) {
+          btn.classList.add("bg-gray-200", "text-red-700", "font-semibold");
+        } else {
+          btn.classList.remove("bg-gray-200", "text-red-700", "font-semibold");
+        }
+      });
+    });
+  });
 
   // Sidebar collapse/expand
   enlargeBtn.addEventListener("click", () => {
@@ -97,26 +140,26 @@ document.addEventListener("DOMContentLoaded", () => {
   fetchTasks();
 
   // Enhanced formatTime function
-function formatTime(seconds) {
-  // Convert to number and handle invalid inputs
-  seconds = parseInt(seconds, 10);
+  function formatTime(seconds) {
+    // Convert to number and handle invalid inputs
+    seconds = parseInt(seconds, 10);
 
-  if (isNaN(seconds) || !isFinite(seconds) || seconds < 0) {
-    console.error("Invalid time value:", seconds);
-    return "00:00";
+    if (isNaN(seconds) || !isFinite(seconds) || seconds < 0) {
+      console.error("Invalid time value:", seconds);
+      return "00:00";
+    }
+
+    // No maximum limit
+    const m = Math.floor(seconds / 60);
+    const s = Math.floor(seconds % 60)
+      .toString()
+      .padStart(2, "0");
+
+    // Format minutes with at least 2 digits
+    const formattedMinutes = m.toString().padStart(2, "0");
+
+    return `${formattedMinutes}:${s}`;
   }
-  
-  // No maximum limit
-  const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60)
-    .toString()
-    .padStart(2, "0");
-    
-  // Format minutes with at least 2 digits
-  const formattedMinutes = m.toString().padStart(2, "0");
-  
-  return `${formattedMinutes}:${s}`;
-}
 
   // Update timer display
   function updateTimerDisplay() {
@@ -302,24 +345,24 @@ function formatTime(seconds) {
     }
   }
   // TIMER API FUNCTIONS
-async function startTaskTimer(taskId) {
-  try {
-    console.log(`Starting task ID: ${taskId}`); // Log task ID
-    const res = await Put(`/users/start/${taskId}`);
-    if (res.success) {
-      showToast("Task timer started", "success");
-      fetchTasks();
-    } else {
-      showToast(res.message || "Failed to start task timer", "error");
-      console.log(res);
+  async function startTaskTimer(taskId) {
+    try {
+      console.log(`Starting task ID: ${taskId}`); // Log task ID
+      const res = await Put(`/users/start/${taskId}`);
+      if (res.success) {
+        showToast("Task timer started", "success");
+        fetchTasks();
+      } else {
+        showToast(res.message || "Failed to start task timer", "error");
+        console.log(res);
+      }
+    } catch (error) {
+      console.error("Full error details:", error.response?.data || error);
+      const msg =
+        error?.response?.data?.message || "Failed to start task timer";
+      showToast(msg, "error");
     }
-  } catch (error) {
-    console.error("Full error details:", error.response?.data || error);
-    const msg =
-      error?.response?.data?.message || "Failed to start task timer";
-    showToast(msg, "error");
   }
-}
 
   async function pauseTaskTimer(taskId) {
     try {
@@ -607,19 +650,89 @@ async function startTaskTimer(taskId) {
 
   // ===== UI RENDERING =====
 
-  function renderTasks() {
-    if (!taskTableBody) return;
-    taskTableBody.innerHTML = "";
+function renderTasks() {
+  if (!taskTableBody) return;
+  
+  if (tasks.length === 0) {
+    taskTableBody.classList.add("hidden");
+    emptyTaskState.classList.remove("hidden");
+    return;
+  }
 
-    if (tasks.length === 0) {
-      taskTableBody.classList.add("hidden");
-      emptyTaskState.classList.remove("hidden");
-      return;
+  taskTableBody.classList.remove("hidden");
+  emptyTaskState.classList.add("hidden");
+
+  // Check if we're on mobile (screen width less than 768px)
+  const isMobile = window.innerWidth < 768;
+  
+  if (isMobile) {
+    // Mobile stacked cards view
+    const tableContainer = taskTableBody.closest('.overflow-x-auto');
+    if (tableContainer) {
+      const cardContainer = document.createElement('div');
+      cardContainer.className = 'grid grid-cols-1 gap-4 py-4 px-2';
+      cardContainer.id = 'task-cards-container';
+      
+      tasks.forEach((task) => {
+        const card = document.createElement('div');
+        card.className = `bg-white p-4 rounded-lg shadow border-l-4 ${
+          task.status === 'completed' ? 'border-green-500' : 
+          task.status === 'in-progress' ? 'border-yellow-500' : 
+          task.status === 'paused' ? 'border-gray-500' : 
+          'border-orange-500'
+        } hover:shadow-md transition-shadow`;
+        
+        const statusBadge =
+          task.status === "pending"
+            ? '<span class="px-2 py-1 bg-green-100 text-orange-800 rounded-full text-xs">Pending</span>'
+            : task.status === "in-progress"
+            ? '<span class="px-2 py-1 bg-green-100 text-yellow-800 rounded-full text-xs">In Progress</span>'
+            : task.status === "paused"
+            ? '<span class="px-2 py-1 bg-red-100 text-gray-800 rounded-full text-xs">Paused</span>'
+            : '<span class="px-2 py-1 bg-green-100 text-green-800 rounded-full text-xs">Completed</span>';
+            
+        card.innerHTML = `
+          <div class="flex justify-between items-start mb-3">
+            <h3 class="font-semibold text-lg text-gray-800">${escapeHTML(task.title)}</h3>
+            ${statusBadge}
+          </div>
+          <div class="space-y-3 mb-4">
+            <p class="text-sm"><span class="font-medium text-gray-500">Description:</span> ${escapeHTML(task.description || 'No description')}</p>
+            <p class="text-sm"><span class="font-medium text-gray-500">Time allocated:</span> ${escapeHTML(task.allocated_time)} minutes</p>
+            <p class="text-sm"><span class="font-medium text-gray-500">ID:</span> ${escapeHTML(task.id)}</p>
+          </div>
+          <div class="flex justify-end space-x-2 border-t pt-3">
+            <button class="edit-task-btn text-blue-600 hover:text-blue-800 p-2" data-id="${task.id}">
+              <i class="fas fa-edit"></i> Edit
+            </button>
+            <button class="delete-task-btn text-red-600 hover:text-red-800 p-2" data-id="${task.id}">
+              <i class="fas fa-trash-alt"></i> Delete
+            </button>
+          </div>
+        `;
+        
+        cardContainer.appendChild(card);
+      });
+      
+      // Replace table with cards
+      const oldCards = document.getElementById('task-cards-container');
+      if (oldCards) oldCards.remove();
+      
+      tableContainer.parentNode.insertBefore(cardContainer, tableContainer);
+      tableContainer.classList.add('hidden', 'md:block');
     }
-
-    taskTableBody.classList.remove("hidden");
-    emptyTaskState.classList.add("hidden");
-
+  } else {
+    // Desktop table view - show table and remove cards if they exist
+    const tableContainer = taskTableBody.closest('.overflow-x-auto');
+    const cardContainer = document.getElementById('task-cards-container');
+    
+    if (tableContainer) tableContainer.classList.remove('hidden', 'md:block');
+    if (cardContainer) cardContainer.remove();
+    
+    // Clear the table body to refresh content
+    taskTableBody.innerHTML = "";
+    
+    // Standard table rendering
     tasks.forEach((task) => {
       const row = document.createElement("tr");
       row.className = "hover:bg-gray-50";
@@ -634,28 +747,16 @@ async function startTaskTimer(taskId) {
           : '<span class="px-2 py-1 bg-green-100 text-green-800 rounded-full text-xs">Completed</span>';
 
       row.innerHTML = `
-        <td class="px-6 py-4 text-sm font-medium text-gray-900">${escapeHTML(
-          task.id
-        )}</td>
-        <td class="px-6 py-4 text-sm text-gray-700">${escapeHTML(
-          task.title
-        )}</td>
-        <td class="px-6 py-4 text-sm text-gray-700">${escapeHTML(
-          task.description
-        )}</td>
-        <td class="px-6 py-4 text-sm text-gray-700 capitalize">${escapeHTML(
-          task.allocated_time
-        )}</td>
+        <td class="px-6 py-4 text-sm font-medium text-gray-900">${escapeHTML(task.id)}</td>
+        <td class="px-6 py-4 text-sm text-gray-700">${escapeHTML(task.title)}</td>
+        <td class="px-6 py-4 text-sm text-gray-700">${escapeHTML(task.description || '')}</td>
+        <td class="px-6 py-4 text-sm text-gray-700 capitalize">${escapeHTML(task.allocated_time)}</td>
         <td class="px-6 py-4 text-left">${statusBadge}</td>
         <td class="px-6 py-4 text-center">
-          <button class="edit-task-btn text-blue-600 hover:text-blue-800 mx-1" data-id="${
-            task.id
-          }">
+          <button class="edit-task-btn text-blue-600 hover:text-blue-800 mx-1" data-id="${task.id}">
             <i class="fas fa-edit text-lg"></i>
           </button>
-          <button class="delete-task-btn text-red-600 hover:text-red-800 mx-1" data-id="${
-            task.id
-          }">
+          <button class="delete-task-btn text-red-600 hover:text-red-800 mx-1" data-id="${task.id}">
             <i class="fas fa-trash-alt text-lg"></i>
           </button>
         </td>
@@ -663,20 +764,32 @@ async function startTaskTimer(taskId) {
 
       taskTableBody.appendChild(row);
     });
-
-    addTaskActionListeners();
   }
 
-  function addTaskActionListeners() {
-    document.querySelectorAll(".edit-task-btn").forEach((btn) => {
-      btn.addEventListener("click", () => editTask(btn.dataset.id));
-    });
-    document.querySelectorAll(".delete-task-btn").forEach((btn) => {
-      btn.addEventListener("click", () =>
-        openDeleteConfirmation(btn.dataset.id)
-      );
-    });
-  }
+  // Add event listeners for both table and card views
+  addTaskActionListeners();
+}
+
+
+function addTaskActionListeners() {
+  document.querySelectorAll(".edit-task-btn").forEach((btn) => {
+    btn.addEventListener("click", () => editTask(btn.dataset.id));
+  });
+  document.querySelectorAll(".delete-task-btn").forEach((btn) => {
+    btn.addEventListener("click", () => openDeleteConfirmation(btn.dataset.id));
+  });
+}
+
+// Add window resize listener to handle switching between views
+window.addEventListener('resize', function() {
+  // Debounce the resize event to avoid excessive rendering
+  clearTimeout(window.resizeTimer);
+  window.resizeTimer = setTimeout(function() {
+    if (tasks && tasks.length > 0) {
+      renderTasks();
+    }
+  }, 250);
+});
 
   function openAddTaskModal() {
     selectedTaskId = null;

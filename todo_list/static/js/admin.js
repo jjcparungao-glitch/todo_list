@@ -17,7 +17,50 @@ document.addEventListener("DOMContentLoaded", () => {
     '[data-target="reports-analytics"]'
   );
 
+  // Mobile menu elements
+  const mobileMenuBtn = document.getElementById("mobile-menu-btn");
+  const mobileMenu = document.getElementById("mobile-menu");
+  const mobileNavButtons = document.querySelectorAll(".mobile-nav-btn");
 
+  // Toggle mobile menu
+  if (mobileMenuBtn) {
+    mobileMenuBtn.addEventListener("click", () => {
+      mobileMenu.classList.toggle("visible");
+      mobileMenu.classList.toggle("hidden");
+    });
+  }
+
+  // Mobile nav buttons functionality
+  mobileNavButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const targetId = button.dataset.target;
+
+      // Hide mobile menu after selection on small screens
+      mobileMenu.classList.add("hidden");
+      mobileMenu.classList.remove("visible");
+
+      // Show selected section
+      sections.forEach((section) => section.classList.add("hidden"));
+      const targetSection = document.getElementById(targetId);
+      if (targetSection) targetSection.classList.remove("hidden");
+
+      // Highlight selected button in mobile nav
+      mobileNavButtons.forEach((btn) =>
+        btn.classList.remove("bg-gray-200", "text-red-700", "font-semibold")
+      );
+      button.classList.add("bg-gray-200", "text-red-700", "font-semibold");
+
+      // Also update the desktop sidebar selection
+      navButtons.forEach((btn) => {
+        if (btn.dataset.target === targetId) {
+          btn.classList.add("bg-gray-200", "text-red-700", "font-semibold");
+        } else {
+          btn.classList.remove("bg-gray-200", "text-red-700", "font-semibold");
+        }
+      });
+    });
+  });
+  
   // Reports button click event
   if (reportsBtn) {
     reportsBtn.addEventListener("click", () => {
@@ -259,18 +302,80 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   // ===== UI RENDERING =====
 
-  function renderUsers() {
-    userTableBody.innerHTML = "";
+function renderUsers() {
+  userTableBody.innerHTML = "";
 
-    if (users.length === 0) {
-      userTableBody.classList.add("hidden");
-      emptyUserState.classList.remove("hidden");
-      return;
+  if (users.length === 0) {
+    userTableBody.classList.add("hidden");
+    emptyUserState.classList.remove("hidden");
+    return;
+  }
+
+  userTableBody.classList.remove("hidden");
+  emptyUserState.classList.add("hidden");
+
+  // Check if we're on mobile (screen width less than 768px)
+  const isMobile = window.innerWidth < 768;
+  
+  if (isMobile) {
+    // Mobile stacked cards view
+    const tableContainer = userTableBody.closest('.overflow-x-auto');
+    if (tableContainer) {
+      const cardContainer = document.createElement('div');
+      cardContainer.className = 'grid grid-cols-1 gap-4 py-4 px-2';
+      cardContainer.id = 'user-cards-container';
+      
+      users.forEach((user) => {
+        const card = document.createElement('div');
+        card.className = 'bg-white p-4 rounded-lg shadow border border-gray-100 hover:shadow-md transition-shadow';
+        
+        const statusBadge = 
+          user.status === "active"
+            ? '<span class="px-2 py-1 bg-green-100 text-green-800 rounded-full text-xs">Active</span>'
+            : '<span class="px-2 py-1 bg-red-100 text-red-800 rounded-full text-xs">Inactive</span>';
+            
+        card.innerHTML = `
+          <div class="flex justify-between items-start mb-3">
+            <h3 class="font-semibold text-lg text-gray-800">${escapeHTML(user.full_name)}</h3>
+            ${statusBadge}
+          </div>
+          <div class="space-y-2 mb-4">
+            <p class="text-sm"><span class="font-medium text-gray-500">ID:</span> ${escapeHTML(user.id)}</p>
+            <p class="text-sm"><span class="font-medium text-gray-500">Email:</span> ${escapeHTML(user.email)}</p>
+            <p class="text-sm"><span class="font-medium text-gray-500">Role:</span> <span class="capitalize">${escapeHTML(user.role)}</span></p>
+          </div>
+          <div class="flex justify-end space-x-2 border-t pt-3">
+            <button class="edit-user-btn text-blue-600 hover:text-blue-800 p-2" data-id="${user.id}">
+              <i class="fas fa-edit"></i>
+            </button>
+            <button class="status-user-btn text-${user.status === "active" ? "green" : "gray"}-600 hover:text-${user.status === "active" ? "green" : "gray"}-800 p-2" data-id="${user.id}">
+              <i class="fas fa-${user.status === "active" ? "toggle-on" : "toggle-off"}"></i>
+            </button>
+            <button class="delete-user-btn text-red-600 hover:text-red-800 p-2" data-id="${user.id}">
+              <i class="fas fa-trash-alt"></i>
+            </button>
+          </div>
+        `;
+        
+        cardContainer.appendChild(card);
+      });
+      
+      // Replace table with cards
+      const oldCards = document.getElementById('user-cards-container');
+      if (oldCards) oldCards.remove();
+      
+      tableContainer.parentNode.insertBefore(cardContainer, tableContainer);
+      tableContainer.classList.add('hidden', 'md:block');
     }
-
-    userTableBody.classList.remove("hidden");
-    emptyUserState.classList.add("hidden");
-
+  } else {
+    // Desktop table view - show table and remove cards if they exist
+    const tableContainer = userTableBody.closest('.overflow-x-auto');
+    const cardContainer = document.getElementById('user-cards-container');
+    
+    if (tableContainer) tableContainer.classList.remove('hidden', 'md:block');
+    if (cardContainer) cardContainer.remove();
+    
+    // Standard table rendering
     users.forEach((user) => {
       const row = document.createElement("tr");
       row.className = "hover:bg-gray-50";
@@ -281,37 +386,19 @@ document.addEventListener("DOMContentLoaded", () => {
           : '<span class="px-2 py-1 bg-red-100 text-red-800 rounded-full text-xs">Inactive</span>';
 
       row.innerHTML = `
-        <td class="px-6 py-4 text-sm font-medium text-gray-900">${escapeHTML(
-          user.id
-        )}</td>
-        <td class="px-6 py-4 text-sm text-gray-700">${escapeHTML(
-          user.full_name
-        )}</td>
-        <td class="px-6 py-4 text-sm text-gray-700">${escapeHTML(
-          user.email
-        )}</td>
-        <td class="px-6 py-4 text-sm text-gray-700 capitalize">${escapeHTML(
-          user.role
-        )}</td>
+        <td class="px-6 py-4 text-sm font-medium text-gray-900">${escapeHTML(user.id)}</td>
+        <td class="px-6 py-4 text-sm text-gray-700">${escapeHTML(user.full_name)}</td>
+        <td class="px-6 py-4 text-sm text-gray-700">${escapeHTML(user.email)}</td>
+        <td class="px-6 py-4 text-sm text-gray-700 capitalize">${escapeHTML(user.role)}</td>
         <td class="px-6 py-4 text-left">${statusBadge}</td>
         <td class="px-6 py-4 text-center">
-          <button class="edit-user-btn text-blue-600 hover:text-blue-800 mx-1" data-id="${
-            user.id
-          }">
+          <button class="edit-user-btn text-blue-600 hover:text-blue-800 mx-1" data-id="${user.id}">
             <i class="fas fa-edit text-lg"></i>
           </button>
-          <button class="status-user-btn text-${
-            user.status === "active" ? "green" : "gray"
-          }-600 hover:text-${
-        user.status === "active" ? "green" : "gray"
-      }-800 mx-1" data-id="${user.id}">
-            <i class="fas fa-${
-              user.status === "active" ? "toggle-on" : "toggle-off"
-            } text-lg"></i>
+          <button class="status-user-btn text-${user.status === "active" ? "green" : "gray"}-600 hover:text-${user.status === "active" ? "green" : "gray"}-800 mx-1" data-id="${user.id}">
+            <i class="fas fa-${user.status === "active" ? "toggle-on" : "toggle-off"} text-lg"></i>
           </button>
-          <button class="delete-user-btn text-red-600 hover:text-red-800 mx-1" data-id="${
-            user.id
-          }">
+          <button class="delete-user-btn text-red-600 hover:text-red-800 mx-1" data-id="${user.id}">
             <i class="fas fa-trash-alt text-lg"></i>
           </button>
         </td>
@@ -319,30 +406,38 @@ document.addEventListener("DOMContentLoaded", () => {
 
       userTableBody.appendChild(row);
     });
-
-    addUserActionListeners();
   }
 
+  addUserActionListeners();
+}
+
+// Update addUserActionListeners function to handle both table and cards
+function addUserActionListeners() {
+  document.querySelectorAll(".edit-user-btn").forEach((btn) => {
+    btn.addEventListener("click", () => editUser(btn.dataset.id));
+  });
+  document.querySelectorAll(".delete-user-btn").forEach((btn) => {
+    btn.addEventListener("click", () => openDeleteConfirmation(btn.dataset.id));
+  });
+  document.querySelectorAll(".status-user-btn").forEach((btn) => {
+    btn.addEventListener("click", () => openStatusChangeConfirmation(btn.dataset.id));
+  });
+}
+
+// Add window resize listener to handle switching between views
+window.addEventListener('resize', function() {
+  // Debounce the resize event to avoid excessive rendering
+  clearTimeout(window.resizeTimer);
+  window.resizeTimer = setTimeout(function() {
+    if (users && users.length > 0) {
+      renderUsers();
+    }
+  }, 250);
+});
   function escapeHTML(text) {
     const div = document.createElement("div");
     div.textContent = text;
     return div.innerHTML;
-  }
-
-  function addUserActionListeners() {
-    document.querySelectorAll(".edit-user-btn").forEach((btn) => {
-      btn.addEventListener("click", () => editUser(btn.dataset.id));
-    });
-    document.querySelectorAll(".delete-user-btn").forEach((btn) => {
-      btn.addEventListener("click", () =>
-        openDeleteConfirmation(btn.dataset.id)
-      );
-    });
-    document.querySelectorAll(".status-user-btn").forEach((btn) => {
-      btn.addEventListener("click", () =>
-        openStatusChangeConfirmation(btn.dataset.id)
-      );
-    });
   }
 
   // ===== MODAL CONTROL =====

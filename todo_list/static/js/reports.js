@@ -201,41 +201,112 @@ async function renderMostActiveUsers() {
 
 async function loadActivityLog() {
   try {
+    // First check if the element exists to avoid unnecessary API calls
+    const activityTable = document.getElementById("activity-table");
+    if (!activityTable) return;
+    
     const res = await Get("/admin/reports/recent-activity");
-    if (!res.success) return;
-
-    const table = document.getElementById("activity-table");
-    if (!table) return;
-
-    // Format timestamp to be more readable
-    const formatTimestamp = (timestamp) => {
-      const date = new Date(timestamp);
-      return date.toLocaleString();
-    };
-
-    table.innerHTML = res.activity
-      .map(
-        (a) => `
-        <tr class="border-b hover:bg-gray-50">
-          <td class="px-4 py-2 font-medium">${escapeHTML(
-            a.user || "System"
-          )}</td>
-          <td class="px-4 py-2">${escapeHTML(a.action)}</td>
-          <td class="px-4 py-2 text-gray-600">${formatTimestamp(
-            a.timestamp
-          )}</td>
-        </tr>`
-      )
-      .join("");
+    if (!res.success) {
+      console.log("Activity log API returned unsuccessful response");
+      // Show a user-friendly message in the table
+      renderEmptyActivityLog("No activity data available");
+      return;
+    }
+    
+    renderActivityLog(res.logs || []);
   } catch (error) {
     console.error("Error loading activity log:", error);
+    // Show a user-friendly message in the table when API fails
+    renderEmptyActivityLog("Unable to load activity data");
   }
 }
+function renderEmptyActivityLog(message) {
+  const activityTable = document.getElementById("activity-table");
+  if (!activityTable) return;
+  
+  // Clear any existing content
+  activityTable.innerHTML = '';
+  
+  // Add a message row
+  const row = document.createElement('tr');
+  row.innerHTML = `<td colspan="3" class="px-6 py-4 text-center text-gray-500">${escapeHTML(message)}</td>`;
+  activityTable.appendChild(row);
+  
+  // Hide any existing card container
+  const cardContainer = document.getElementById('activity-cards-container');
+  if (cardContainer) cardContainer.remove();
+}
+function renderActivityLog(logs) {
+  const activityTable = document.getElementById("activity-table");
+  if (!activityTable) return;
+  
+  activityTable.innerHTML = "";
+  
+  if (!logs || logs.length === 0) {
+    renderEmptyActivityLog("No activity logs found");
+    return;
+  }
+  
+  const isMobile = window.innerWidth < 768;
+  
+  if (isMobile) {
+    // Create mobile cards
+    const tableContainer = activityTable.closest('.overflow-x-auto');
+    if (tableContainer) {
+      const cardContainer = document.createElement('div');
+      cardContainer.className = 'grid grid-cols-1 gap-4 p-4';
+      cardContainer.id = 'activity-cards-container';
+      
+      logs.forEach(log => {
+        const card = document.createElement('div');
+        card.className = 'bg-gray-50 p-4 rounded-lg shadow-sm';
+        
+        const timestamp = new Date(log.timestamp || Date.now()).toLocaleString();
+        
+        card.innerHTML = `
+          <div class="font-medium text-gray-800 mb-2">${escapeHTML(log.user || 'System')}</div>
+          <div class="text-gray-600 mb-2">${escapeHTML(log.action || 'Unknown action')}</div>
+          <div class="text-xs text-gray-500">${timestamp}</div>
+        `;
+        
+        cardContainer.appendChild(card);
+      });
+      
+      // Replace table with cards
+      const oldCards = document.getElementById('activity-cards-container');
+      if (oldCards) oldCards.remove();
+      
+      tableContainer.parentNode.insertBefore(cardContainer, tableContainer);
+      tableContainer.classList.add('hidden', 'md:block');
+    }
+  } else {
+    // Desktop table view
+    const tableContainer = activityTable.closest('.overflow-x-auto');
+    const cardContainer = document.getElementById('activity-cards-container');
+    
+    if (tableContainer) tableContainer.classList.remove('hidden', 'md:block');
+    if (cardContainer) cardContainer.remove();
+    
+    logs.forEach(log => {
+      const row = document.createElement('tr');
+      const timestamp = new Date(log.timestamp || Date.now()).toLocaleString();
+      
+      row.innerHTML = `
+        <td class="px-6 py-4">${escapeHTML(log.user || 'System')}</td>
+        <td class="px-6 py-4">${escapeHTML(log.action || 'Unknown action')}</td>
+        <td class="px-6 py-4">${timestamp}</td>
+      `;
+      
+      activityTable.appendChild(row);
+    });
+  }
+}
+
 
 async function loadDashboardStats() {
   try {
     // Load avg tasks per user
-    const tasksRes = await Get("/admin/reports/avg-tasks-per-user");
+    const tasksRes = await Get("/admin/reports/avg-tasks");
     if (tasksRes.success) {
       document.getElementById("avg-tasks-per-user").textContent =
         tasksRes.avg_tasks;
@@ -373,7 +444,7 @@ function createCell(text, type) {
     cell.className = "font-medium text-right pr-2";
   } else {
     cell.className =
-      "h-6 w-full hover:ring-1 hover:ring-gray-400 transition-all";
+      "h-10 sm:h-12 md:h-12 px-1 w-full hover:ring-1 hover:ring-gray-400 transition-all text-xs flex items-center justify-center md:text-sm";
     // Add tooltip functionality
     cell.title = text || "No activity";
   }
@@ -491,110 +562,168 @@ async function renderProductiveHours() {
   }
 }
 
-// User Task Analysis Table
 async function loadUserTaskAnalysis(startDate = null, endDate = null) {
   try {
-    const url = buildUrlWithParams("/admin/reports/avg-tasks-per-user", {
-      start_date: startDate,
-      end_date: endDate,
-    });
-
-    const taskRes = await Get(url);
-    const prodRes = await Get("/admin/reports/productivity-score");
-    const hoursRes = await Get("/admin/reports/productive-hours");
-
-    if (!taskRes.success) return;
-
-    const table = document.getElementById("user-tasks-table");
-    if (!table) return;
-
-    // Combine data from all responses
-    const userData = {};
-
-    // Add task counts
-    taskRes.user_data.forEach((user) => {
-      userData[user.name] = {
-        name: user.name,
-        tasks: user.tasks,
-        completion: 0,
-        hours: 0,
-      };
-    });
-
-    // Add completion rates
-    if (prodRes.success) {
-      prodRes.users.forEach((user) => {
-        if (userData[user.name]) {
-          userData[user.name].completion = user.score;
-        }
-      });
+    // First check if the element exists
+    const userTasksTable = document.getElementById("user-tasks-table");
+    if (!userTasksTable) return;
+    
+    // Build URL with parameters
+    const params = {};
+    if (startDate) params.start_date = startDate;
+    if (endDate) params.end_date = endDate;
+    const url = buildUrlWithParams("/admin/reports/avg-tasks", params);
+    
+    const res = await Get(url);
+    if (!res.success) {
+      console.log("User tasks API returned unsuccessful response");
+      // Show a user-friendly message in the table
+      renderEmptyUserTasks("No task analysis data available");
+      return;
     }
-
-    // Add hours worked
-    if (hoursRes.success) {
-      hoursRes.labels.forEach((name, i) => {
-        if (userData[name]) {
-          userData[name].hours = hoursRes.data[i];
-        }
-      });
-    }
-
-    // Convert to array and sort by task count
-    const sortedUsers = Object.values(userData).sort(
-      (a, b) => b.tasks - a.tasks
-    );
-
-    table.innerHTML = "";
-
-    sortedUsers.forEach((user) => {
-      const tr = document.createElement("tr");
-      tr.className = "hover:bg-gray-50";
-
-      const tdName = document.createElement("td");
-      tdName.className = "px-6 py-3";
-      tdName.textContent = user.name;
-
-      const tdTasks = document.createElement("td");
-      tdTasks.className = "px-6 py-3";
-      tdTasks.textContent = user.tasks;
-
-      const tdCompletion = document.createElement("td");
-      tdCompletion.className = "px-6 py-3";
-      tdCompletion.textContent = `${user.completion.toFixed(1)}%`;
-
-      const tdHours = document.createElement("td");
-      tdHours.className = "px-6 py-3";
-      tdHours.textContent = `${user.hours.toFixed(1)} hrs`;
-
-      tr.append(tdName, tdTasks, tdCompletion, tdHours);
-      table.appendChild(tr);
-    });
+    
+    // Render the data
+    renderUserTasksAnalysis(res.data || []);
   } catch (error) {
     console.error("Error loading user task analysis:", error);
+    // Show a user-friendly message in the table when API fails
+    renderEmptyUserTasks("Unable to load task analysis data");
   }
 }
+function renderEmptyUserTasks(message) {
+  const userTasksTable = document.getElementById("user-tasks-table");
+  if (!userTasksTable) return;
+  
+  // Clear any existing content
+  userTasksTable.innerHTML = '';
+  
+  // Add a message row
+  const row = document.createElement('tr');
+  row.innerHTML = `<td colspan="4" class="px-6 py-4 text-center text-gray-500">${escapeHTML(message)}</td>`;
+  userTasksTable.appendChild(row);
+  
+  // Hide any existing card container
+  const cardContainer = document.getElementById('user-tasks-cards-container');
+  if (cardContainer) cardContainer.remove();
+}
+
+function renderUserTasksAnalysis(data) {
+  const userTasksTable = document.getElementById("user-tasks-table");
+  if (!userTasksTable) return;
+  
+  userTasksTable.innerHTML = "";
+  
+  if (!data || data.length === 0) {
+    renderEmptyUserTasks("No user task data available");
+    return;
+  }
+  
+  const isMobile = window.innerWidth < 768;
+  
+  if (isMobile) {
+    // Create mobile cards
+    const tableContainer = userTasksTable.closest('.overflow-x-auto');
+    if (tableContainer) {
+      const cardContainer = document.createElement('div');
+      cardContainer.className = 'grid grid-cols-1 gap-4 p-4';
+      cardContainer.id = 'user-tasks-cards-container';
+      
+      data.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'bg-white p-4 rounded-lg shadow border border-gray-100';
+        
+        card.innerHTML = `
+          <div class="font-medium text-gray-800 text-lg mb-3">${escapeHTML(item.user || 'Unknown')}</div>
+          <div class="grid grid-cols-2 gap-2 mb-2">
+            <div>
+              <span class="text-sm text-gray-500">Tasks</span>
+              <p class="font-medium">${item.tasks || 0}</p>
+            </div>
+            <div>
+              <span class="text-sm text-gray-500">Completion</span>
+              <p class="font-medium">${item.completion || 0}%</p>
+            </div>
+          </div>
+          <div>
+            <span class="text-sm text-gray-500">Hours Worked</span>
+            <p class="font-medium">${item.hours || 0} hrs</p>
+          </div>
+        `;
+        
+        cardContainer.appendChild(card);
+      });
+      
+      // Replace table with cards
+      const oldCards = document.getElementById('user-tasks-cards-container');
+      if (oldCards) oldCards.remove();
+      
+      tableContainer.parentNode.insertBefore(cardContainer, tableContainer);
+      tableContainer.classList.add('hidden', 'md:block');
+    }
+  } else {
+    // Desktop table view
+    const tableContainer = userTasksTable.closest('.overflow-x-auto');
+    const cardContainer = document.getElementById('user-tasks-cards-container');
+    
+    if (tableContainer) tableContainer.classList.remove('hidden', 'md:block');
+    if (cardContainer) cardContainer.remove();
+    
+    data.forEach(item => {
+      const row = document.createElement('tr');
+      
+      row.innerHTML = `
+        <td class="px-6 py-4">${escapeHTML(item.user || 'Unknown')}</td>
+        <td class="px-6 py-4">${item.tasks || 0}</td>
+        <td class="px-6 py-4">${item.completion || 0}%</td>
+        <td class="px-6 py-4">${item.hours || 0} hrs</td>
+      `;
+      
+      userTasksTable.appendChild(row);
+    });
+  }
+}
+
+window.addEventListener('resize', function() {
+  // Debounce the resize event
+  clearTimeout(window.resizeTimer);
+  window.resizeTimer = setTimeout(function() {
+    loadActivityLog();
+    loadUserTaskAnalysis();
+  }, 250);
+});
 
 // Add refresh functionality
 const refreshButton = document.getElementById("refresh-reports");
 if (refreshButton) {
   refreshButton.addEventListener("click", async () => {
     try {
-      await loadSummary();
-      await loadDashboardStats();
-      await renderTaskSummary();
-      await renderDailyTasks();
-      await renderMostActiveUsers();
-      await loadActivityLog();
+      // Show loading indicator
+      refreshButton.disabled = true;
+      refreshButton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Refreshing...';
+      
+      // Attempt to refresh all data with individual try/catch blocks
+      try { await loadSummary(); } catch (e) { console.error("Error refreshing summary:", e); }
+      try { await loadDashboardStats(); } catch (e) { console.error("Error refreshing dashboard stats:", e); }
+      try { await renderTaskSummary(); } catch (e) { console.error("Error refreshing task summary:", e); }
+      try { await renderDailyTasks(); } catch (e) { console.error("Error refreshing daily tasks:", e); }
+      try { await renderMostActiveUsers(); } catch (e) { console.error("Error refreshing active users:", e); }
+      try { await loadActivityLog(); } catch (e) { console.error("Error refreshing activity log:", e); }
+      
       const period = encodeURIComponent(
         document.getElementById("growth-period")?.value || "monthly"
       );
-      renderUserGrowth(period);
-      await renderActivityHeatmap();
-      await renderProductivityScore();
-      await renderProductiveHours();
-      await loadUserTaskAnalysis();
+      
+      try { await renderUserGrowth(period); } catch (e) { console.error("Error refreshing user growth:", e); }
+      try { await renderActivityHeatmap(); } catch (e) { console.error("Error refreshing activity heatmap:", e); }
+      try { await renderProductivityScore(); } catch (e) { console.error("Error refreshing productivity score:", e); }
+      try { await renderProductiveHours(); } catch (e) { console.error("Error refreshing productive hours:", e); }
+      try { await loadUserTaskAnalysis(); } catch (e) { console.error("Error refreshing user task analysis:", e); }
     } catch (error) {
       console.error("Error refreshing data:", error);
+    } finally {
+      // Reset button state
+      refreshButton.disabled = false;
+      refreshButton.innerHTML = '<i class="fas fa-sync-alt mr-2"></i> Refresh Data';
     }
   });
 }
