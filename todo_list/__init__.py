@@ -1,4 +1,4 @@
-from flask import Flask, jsonify
+from flask import Flask, jsonify, render_template
 from dotenv import load_dotenv
 import os
 from init_db import close_db, get_db
@@ -34,30 +34,32 @@ def create_app():
         jti = jwt_payload.get("jti")
         try:
             db = get_db()
-            with db:  # Ensures transactions are committed if needed
+            with db:
                 cur = db.execute("SELECT 1 FROM token_blocklist WHERE jti = ?", (jti,))
                 result = cur.fetchone()
                 return result is not None
         except Exception as e:
-            # Optional: log error
             print(f"Error checking token blocklist: {e}")
-            return True  # Fail-safe: treat token as blocked if DB fails
+            return True  # Fail-safe: block token if DB fails
 
     # --- Blueprints ---
     from routes.auth import auth
     from routes.admin import admin
     from routes.views import views
     from routes.users import users
+    from routes.reports import reports
 
     app.register_blueprint(views, url_prefix='/')
     app.register_blueprint(auth, url_prefix='/api/auth')
     app.register_blueprint(users, url_prefix='/api/users')
     app.register_blueprint(admin, url_prefix='/api/admin')
+    app.register_blueprint(reports, url_prefix='/api/admin/reports')
 
     # --- Error Handlers ---
+    
     @app.errorhandler(404)
     def not_found(e):
-        return jsonify({'success': False, 'message': 'Resource not found'}), 404
+        return render_template('404.html'), 404
 
     @app.errorhandler(405)
     def method_not_allowed(e):
@@ -72,4 +74,22 @@ def create_app():
     def teardown_db(exception):
         close_db()
 
-    return app
+    # --- Security Headers ---
+    @app.after_request
+    def set_secure_headers(response):
+        response.headers['Content-Security-Policy'] = (
+        "default-src 'self'; "
+        "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; "
+        "script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
+        "font-src 'self' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net data:; "
+        "connect-src 'self' https://cdn.jsdelivr.net; "
+        "img-src 'self' data:; "
+        "object-src 'none'; "
+        "frame-ancestors 'none'; "
+        "base-uri 'self'; "
+        "form-action 'self'; "
+        "upgrade-insecure-requests;"
+        )
+        return response  
+
+    return app  

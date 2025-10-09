@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Admin Dashboard</title>
+    <meta name="robots" content="noindex, nofollow">
     <!--font-awesome-->
     <link
       rel="stylesheet"
@@ -22,6 +23,43 @@
     <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
     <!-- Toastify JS -->
     <script src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+      #activityHeatmap {
+  overflow: auto;
+  max-height: 320px;
+  position: relative;
+}
+
+#activityHeatmap .grid-cols-25 {
+  display: grid;
+  grid-template-columns: 40px repeat(24, minmax(15px, 1fr));
+  width: 100%;
+}
+
+#activityHeatmap .grid-cols-25 > div {
+  min-height: 24px;
+  border-radius: 2px;
+}
+
+#activityHeatmap .font-bold,
+#activityHeatmap .font-medium {
+  white-space: nowrap;
+}
+
+@media (max-width: 1280px) {
+  #activityHeatmap .grid-cols-25 {
+    grid-template-columns: 40px repeat(24, minmax(10px, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  #activityHeatmap .grid-cols-25 > div {
+    min-height: 20px;
+  }
+}
+
+    </style>
   </head>
   <body class="bg-gray-100">
     <!-- Header Navbar -->
@@ -147,7 +185,7 @@
             </div>
             <p class="text-gray-500">Total registered users</p>
             <p class="text-2xl font-bold text-gray-800 mt-2">
-              <span id="total-users">0</span>
+              <span id="dashboard-total-users">0</span>
             </p>
           </div>
 
@@ -166,17 +204,34 @@
           </div>
 
           <!-- Card 3 -->
-          <div
-            class="bg-white p-6 rounded-xl shadow hover:shadow-lg transition"
-          >
-            <div class="flex items-center justify-between mb-4">
-              <h2 class="text-lg font-semibold text-gray-700">Reports</h2>
-              <i class="fa-solid fa-chart-line text-red-600 text-2xl"></i>
-            </div>
-            <p class="text-gray-500">Generated reports</p>
-            <p class="text-2xl font-bold text-gray-800 mt-2">0</p>
-          </div>
-        </div>
+<div class="bg-white p-6 rounded-xl shadow hover:shadow-lg transition">
+  <div class="flex items-center justify-between mb-4">
+    <h2 class="text-lg font-semibold text-gray-700">Usage Statistics</h2>
+    <i class="fa-solid fa-chart-bar text-red-600 text-2xl"></i>
+  </div>
+  <p class="text-gray-500">Avg. Tasks per User</p>
+  <p class="text-2xl font-bold text-gray-800 mt-2">
+    <span id="avg-tasks-per-user">0</span>
+  </p>
+  <p class="text-gray-500">Productivity Score</p>
+  <p class="text-2xl font-bold text-gray-800 mt-2">
+    <span id="productivity-score">0</span>%
+  </p>
+</div>
+
+<!-- Card 4 - Peak Hours -->
+<div class="bg-white p-6 rounded-xl shadow hover:shadow-lg transition">
+  <div class="flex items-center justify-between mb-4">
+    <h2 class="text-lg font-semibold text-gray-700">Peak Activity Hours</h2>
+    <i class="fa-solid fa-clock text-red-600 text-2xl"></i>
+  </div>
+  <div id="peak-hours-list" class="space-y-4">
+    <!-- Peak hours will be populated here -->
+    <div class="flex items-center justify-center h-40 text-gray-400">
+      <span>Loading peak hours data...</span>
+    </div>
+  </div>
+</div>
       </section>
 
       <!-- User Management Section -->
@@ -423,13 +478,147 @@
       </div>
 
       <!-- Reports & Analytics Section -->
-      <section id="reports-analytics" class="hidden p-6">
-        <h1 class="text-2xl font-bold mb-6 flex items-center space-x-2">
-          <i class="fas fa-chart-line text-red-600"></i>
-          <span>Reports & Analytics</span>
-        </h1>
-        <div id="reports-analytics-content"></div>
-      </section>
+<section id="reports-analytics" class="hidden p-6">
+  <div class="flex justify-between items-center mb-6">
+    <h1 class="text-2xl font-bold flex items-center space-x-2">
+      <i class="fas fa-chart-line text-red-600"></i>
+      <span>Reports & Analytics</span>
+    </h1>
+    <button id="refresh-reports" class="px-4 py-2 bg-red-600 text-white rounded-lg flex items-center gap-2 hover:bg-red-700">
+      <i class="fas fa-sync-alt"></i>
+      <span>Refresh</span>
+    </button>
+  </div>
+  
+  <!-- Dashboard Summary -->
+  <div id="summary" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-center mb-8">
+    <div class="p-4 bg-gradient-to-r from-red-700 to-red-800 text-white rounded-lg shadow-lg">
+      <h2 class="text-xl">Total Users</h2>
+      <p id="total-users" class="text-3xl font-bold mt-2">0</p>
+    </div>
+    <div class="p-4 bg-gradient-to-r from-red-600 to-red-700 text-white rounded-lg shadow-lg">
+      <h2 class="text-xl">Active Users</h2>
+      <p id="active-users" class="text-3xl font-bold mt-2">0</p>
+    </div>
+    <div class="p-4 bg-gradient-to-r from-red-500 to-red-600 text-white rounded-lg shadow-lg">
+      <h2 class="text-xl">Total Tasks</h2>
+      <p id="total-tasks" class="text-3xl font-bold mt-2">0</p>
+    </div>
+    <div class="p-4 bg-gradient-to-r from-red-400 to-red-500 text-white rounded-lg shadow-lg">
+      <h2 class="text-xl">Activity Logs</h2>
+      <p id="total-logs" class="text-3xl font-bold mt-2">0</p>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+    <div class="bg-white p-4 rounded-lg shadow-lg" style="height: 400px;">
+      <canvas id="taskStatusChart"></canvas>
+    </div>
+    <div class="bg-white p-4 rounded-lg shadow-lg" style="height: 400px;">
+      <canvas id="tasksPerDayChart"></canvas>
+    </div>
+  </div>
+  
+  <div class="bg-white p-4 rounded-lg shadow-lg mb-8" style="height: 400px;">
+    <canvas id="mostActiveChart"></canvas>
+  </div>
+  <!-- User Analytics Section -->
+<h2 class="text-xl font-bold mt-8 mb-4 flex items-center">
+  <i class="fas fa-user-chart mr-2 text-red-600"></i>
+  User Analytics
+</h2>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+  <!-- User Growth Chart -->
+  <div class="bg-white p-4 rounded-lg shadow-lg" style="height: 400px;">
+    <div class="flex justify-between items-center mb-4">
+      <h3 class="font-semibold">User Growth</h3>
+      <select id="growth-period" class="px-2 py-1 border rounded text-sm">
+        <option value="monthly">Monthly</option>
+        <option value="weekly">Weekly</option>
+      </select>
+    </div>
+    <canvas id="userGrowthChart"></canvas>
+  </div>
+  
+  <!-- Activity Heatmap -->
+  <div class="bg-white p-4 rounded-lg shadow-lg" style="height: 400px;">
+    <h3 class="font-semibold mb-4">Activity Heatmap</h3>
+    <div id="activityHeatmap" style="height: 350px;"></div>
+  </div>
+</div>
+
+<!-- Task Performance Section -->
+<h2 class="text-xl font-bold mt-8 mb-4 flex items-center">
+  <i class="fas fa-tasks mr-2 text-red-600"></i>
+  Task Performance
+</h2>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+  <!-- Productivity Score Chart -->
+  <div class="bg-white p-4 rounded-lg shadow-lg" style="height: 400px;">
+    <div class="flex justify-between items-center mb-2">
+      <h3 class="font-semibold">Productivity Score</h3>
+      <div class="text-2xl font-bold text-red-600" id="overall-productivity">0%</div>
+    </div>
+    <canvas id="productivityChart"></canvas>
+  </div>
+  
+  <!-- Productive Hours Chart -->
+  <div class="bg-white p-4 rounded-lg shadow-lg" style="height: 400px;">
+    <div class="flex justify-between items-center mb-2">
+      <h3 class="font-semibold">Productive Hours</h3>
+      <div class="text-2xl font-bold text-red-600" id="total-productive-hours">0 hrs</div>
+    </div>
+    <canvas id="productiveHoursChart"></canvas>
+  </div>
+</div>
+
+<!-- Per-User Task Analysis -->
+<div class="bg-white p-4 rounded-lg shadow-lg mb-8">
+  <div class="flex justify-between items-center mb-4">
+    <h3 class="font-semibold">Tasks Per User</h3>
+    <div class="flex space-x-2">
+      <input type="date" id="task-start-date" class="px-2 py-1 border rounded text-sm" />
+      <input type="date" id="task-end-date" class="px-2 py-1 border rounded text-sm" />
+      <button id="filter-tasks" class="px-2 py-1 bg-red-600 text-white rounded text-sm">
+        Apply Filter
+      </button>
+    </div>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="min-w-full text-left">
+      <thead class="bg-gray-50 border-b">
+        <tr>
+          <th class="px-6 py-3 text-sm font-medium text-gray-500">User</th>
+          <th class="px-6 py-3 text-sm font-medium text-gray-500">Tasks</th>
+          <th class="px-6 py-3 text-sm font-medium text-gray-500">Completion %</th>
+          <th class="px-6 py-3 text-sm font-medium text-gray-500">Hours Worked</th>
+        </tr>
+      </thead>
+      <tbody id="user-tasks-table" class="divide-y"></tbody>
+    </table>
+  </div>
+</div>
+
+  <!-- Activity Table -->
+  <div class="bg-white rounded-lg shadow-lg overflow-hidden">
+    <h2 class="text-xl font-semibold px-6 py-4 border-b bg-gray-50">Recent Activity</h2>
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-left">
+        <thead class="bg-gray-50 border-b">
+          <tr>
+            <th class="px-6 py-3 text-sm font-medium text-gray-500">User</th>
+            <th class="px-6 py-3 text-sm font-medium text-gray-500">Action</th>
+            <th class="px-6 py-3 text-sm font-medium text-gray-500">Timestamp</th>
+          </tr>
+        </thead>
+        <tbody id="activity-table" class="divide-y"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
     </main>
 
     <!-- JavaScript Files -->
@@ -441,6 +630,10 @@
     <script
       type="module"
       src="{{ url_for('static', filename='js/admin.js') }}"
+    ></script>
+    <script
+      type="module"
+      src="{{ url_for('static', filename='js/reports.js') }}"
     ></script>
   </body>
 </html>

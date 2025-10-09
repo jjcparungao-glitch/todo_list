@@ -97,26 +97,26 @@ document.addEventListener("DOMContentLoaded", () => {
   fetchTasks();
 
   // Enhanced formatTime function
-  function formatTime(seconds) {
-    // Convert to number and handle invalid inputs
-    seconds = parseInt(seconds, 10);
+function formatTime(seconds) {
+  // Convert to number and handle invalid inputs
+  seconds = parseInt(seconds, 10);
 
-    if (isNaN(seconds) || !isFinite(seconds) || seconds < 0) {
-      console.error("Invalid time value:", seconds);
-      return "00:00";
-    }
-
-    // No maximum limit
-    const m = Math.floor(seconds / 60);
-    const s = Math.floor(seconds % 60)
-      .toString()
-      .padStart(2, "0");
-
-    // Format minutes with at least 2 digits
-    const formattedMinutes = m.toString().padStart(2, "0");
-
-    return `${formattedMinutes}:${s}`;
+  if (isNaN(seconds) || !isFinite(seconds) || seconds < 0) {
+    console.error("Invalid time value:", seconds);
+    return "00:00";
   }
+  
+  // No maximum limit
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60)
+    .toString()
+    .padStart(2, "0");
+    
+  // Format minutes with at least 2 digits
+  const formattedMinutes = m.toString().padStart(2, "0");
+  
+  return `${formattedMinutes}:${s}`;
+}
 
   // Update timer display
   function updateTimerDisplay() {
@@ -302,22 +302,24 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
   // TIMER API FUNCTIONS
-  async function startTaskTimer(taskId) {
-    try {
-      const res = await Put(`/users/start/${taskId}`);
-      if (res.success) {
-        showToast("Task timer started", "success");
-        fetchTasks();
-      } else {
-        showToast(res.message || "Failed to start task timer", "error");
-        console.log(res);
-      }
-    } catch (error) {
-      const msg =
-        error?.response?.data?.message || "Failed to start task timer";
-      showToast(msg, "error");
+async function startTaskTimer(taskId) {
+  try {
+    console.log(`Starting task ID: ${taskId}`); // Log task ID
+    const res = await Put(`/users/start/${taskId}`);
+    if (res.success) {
+      showToast("Task timer started", "success");
+      fetchTasks();
+    } else {
+      showToast(res.message || "Failed to start task timer", "error");
+      console.log(res);
     }
+  } catch (error) {
+    console.error("Full error details:", error.response?.data || error);
+    const msg =
+      error?.response?.data?.message || "Failed to start task timer";
+    showToast(msg, "error");
   }
+}
 
   async function pauseTaskTimer(taskId) {
     try {

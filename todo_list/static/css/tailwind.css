@@ -37,4 +37,8 @@
       background-size: 950px auto; /* bigger image on desktop */
     }
   }
+  .grid-cols-25 {
+  grid-template-columns: auto repeat(24, 1fr);
+}
+
 }

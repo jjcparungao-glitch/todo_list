@@ -46,9 +46,24 @@ api.interceptors.response.use(
       try {
         isRefreshing = true;
         console.log("Attempting token refresh");
+
+        // Log all available cookies for debugging
+        console.log("All cookies:", document.cookie);
+
         const csrf = getCookie("csrf_refresh_token");
-        console.log("CSRF refresh token available:", !!csrf);
-        await api.post("/auth/refresh");
+        console.log("CSRF refresh token:", csrf);
+
+        // Make the request with explicit headers
+        await api.post(
+          "/auth/refresh",
+          {},
+          {
+            headers: {
+              "X-CSRF-TOKEN": csrf,
+            },
+          }
+        );
+
         console.log("Token refresh successful");
         isRefreshing = false;
         original._retry = true;
@@ -57,10 +72,10 @@ api.interceptors.response.use(
         console.error(
           "Token refresh failed:",
           e.response?.status,
-          e.response?.data
+          e.response?.data,
+          e
         );
         isRefreshing = false;
-
         window.location.href = "/login";
       }
     }

@@ -84,7 +84,7 @@ def create_user():
 
         db = get_db()
         cursor = db.cursor()
-
+        admin_id = get_jwt_identity()
         # check if email exists
         cursor.execute('SELECT id FROM users WHERE email = ?', (email,))
         if cursor.fetchone():
@@ -96,6 +96,8 @@ def create_user():
             VALUES (?, ?, ?, ?, ?)
         ''', (email, hashed_password, role, full_name, status))
         user_id = cursor.lastrowid
+        # Log user creation
+        cursor.execute('INSERT INTO activity_logs (user_id, action) VALUES (?, ?)', (admin_id, f'admin created user {user_id}'))
         db.commit()
 
         # fetch created user
@@ -188,6 +190,9 @@ def update_user(user_id):
         query = f"UPDATE users SET {', '.join(update_fields)} WHERE id = ?"
         params.append(user_id)
         cursor.execute(query, params)
+        # Log user update
+        admin_id = get_jwt_identity()
+        cursor.execute('INSERT INTO activity_logs (user_id, action) VALUES (?, ?)', (admin_id, f'admin updated user {user_id}'))
         db.commit()
 
         # fetch updated user
@@ -227,6 +232,9 @@ def delete_user(user_id):
 
         # delete user
         cursor.execute('DELETE FROM users WHERE id = ?', (user_id,))
+        # Log user deletion
+        admin_id = get_jwt_identity()
+        cursor.execute('INSERT INTO activity_logs (user_id, action) VALUES (?, ?)', (admin_id, f'admin deleted user {user_id}'))
         db.commit()
 
         logger.info(f"Deleted user with ID {user_id} and email {email}")
@@ -260,6 +268,9 @@ def update_user_status(user_id):
 
         # update user status
         cursor.execute('UPDATE users SET status = ? WHERE id = ?', (status, user_id))
+        # Log status update
+        admin_id = get_jwt_identity()
+        cursor.execute('INSERT INTO activity_logs (user_id, action) VALUES (?, ?)', (admin_id, f'admin updated status for user {user_id} to {status}'))
         db.commit()
 
         logger.info(f"Updated status for user with ID {user_id} to {status}")
@@ -281,3 +292,4 @@ def update_user_status(user_id):
         logger.error(f"Error updating user status: {str(e)}")
         return jsonify({'success': False, 'message': 'Error updating user status'}), 500
     
+

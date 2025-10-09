@@ -1,6 +1,8 @@
 from flask import Blueprint, render_template, redirect, url_for
 from flask_jwt_extended import get_jwt_identity, get_jwt, verify_jwt_in_request
 
+from init_db import get_db
+
 views = Blueprint('views', __name__)
 
 def current_user():
@@ -23,6 +25,20 @@ def index():
         elif role == 'user':
             return redirect(url_for('views.user_dashboard'))
     return render_template('index.html')
+
+@views.route('/init', methods=['GET'])
+def setup_admin_page():
+    db = get_db()
+    cursor = db.cursor()
+    cursor.execute("SELECT COUNT(*) AS admin_count FROM users WHERE role = 'admin'")
+    admin_count = cursor.fetchone()['admin_count']
+    
+    if admin_count > 0:
+        # Admin exists → redirect to login
+        return redirect(url_for('views.index'))
+    
+    # No admin → show setup page
+    return render_template('init.html')
 
 @views.route('/admin')
 def admin_dashboard():

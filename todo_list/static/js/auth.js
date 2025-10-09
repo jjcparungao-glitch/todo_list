@@ -19,6 +19,13 @@ showLoginBtn?.addEventListener("click", () => {
   loginSection.classList.remove("hidden");
 });
 
+document.addEventListener("DOMContentLoaded", () => {
+  const yearEl = document.getElementById("year");
+  if (yearEl) {
+    yearEl.textContent = new Date().getFullYear();
+  }
+});
+
 // Login form handler
 function handleLogin(e) {
   e.preventDefault();
@@ -48,7 +55,7 @@ function handleSignup(e) {
     email: (formData.get("email") || "").trim().toLowerCase(),
     password: formData.get("password") || "",
     confirm_password: formData.get("confirm_password") || "",
-    role: "admin",
+    role: "user",
   };
   if (
     !userData.full_name ||

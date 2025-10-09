@@ -13,6 +13,33 @@ document.addEventListener("DOMContentLoaded", () => {
   const sections = document.querySelectorAll("main section");
   const mainContent = document.getElementById("main-content");
   const navButtons = document.querySelectorAll(".sidebar-btn");
+  const reportsBtn = document.querySelector(
+    '[data-target="reports-analytics"]'
+  );
+
+
+  // Reports button click event
+  if (reportsBtn) {
+    reportsBtn.addEventListener("click", () => {
+      // Load Chart.js if not already loaded
+      if (!window.Chart) {
+        const script = document.createElement("script");
+        script.src = "https://cdn.jsdelivr.net/npm/chart.js";
+        script.onload = () => {
+          // Then load our reports module
+          import("./reports.js").catch((err) =>
+            console.error("Failed to load reports module:", err)
+          );
+        };
+        document.head.appendChild(script);
+      } else {
+        // Chart.js already loaded, just load our reports
+        import("./reports.js").catch((err) =>
+          console.error("Failed to load reports module:", err)
+        );
+      }
+    });
+  }
 
   // Sidebar collapse/expand
   enlargeBtn.addEventListener("click", () => {
@@ -35,7 +62,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const dashboardButton = document.getElementById("dashboard-btn");
   const dashboardSection = document.getElementById("dashboard");
   if (dashboardButton && dashboardSection) {
-    dashboardButton.classList.add("bg-gray-200", "text-red-700", "font-semibold");
+    dashboardButton.classList.add(
+      "bg-gray-200",
+      "text-red-700",
+      "font-semibold"
+    );
     dashboardSection.classList.remove("hidden");
   }
 
@@ -68,7 +99,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const confirmDeleteBtn = document.getElementById("confirm-delete");
   const statusModal = document.getElementById("status-modal");
   const cancelStatusChangeBtn = document.getElementById("cancel-status-change");
-  const confirmStatusChangeBtn = document.getElementById("confirm-status-change");
+  const confirmStatusChangeBtn = document.getElementById(
+    "confirm-status-change"
+  );
 
   // ===== API OPERATIONS =====
 
@@ -84,7 +117,10 @@ document.addEventListener("DOMContentLoaded", () => {
       renderUsers();
       showToast("Users loaded successfully", "success");
     } catch (error) {
-      showToast(error.response?.data?.message || "Failed to load users", "error");
+      showToast(
+        error.response?.data?.message || "Failed to load users",
+        "error"
+      );
       console.error("Error fetching users:", error);
     }
   }
@@ -98,7 +134,10 @@ document.addEventListener("DOMContentLoaded", () => {
         fetchUsers();
       } else showToast(res.message || "Failed to create user", "error");
     } catch (error) {
-      showToast(error.response?.data?.message || "Failed to create user", "error");
+      showToast(
+        error.response?.data?.message || "Failed to create user",
+        "error"
+      );
       console.error(error);
     }
   }
@@ -113,7 +152,10 @@ document.addEventListener("DOMContentLoaded", () => {
         fetchUsers();
       } else showToast(res.message || "Failed to update user", "error");
     } catch (error) {
-      showToast(error.response?.data?.message || "Failed to update user", "error");
+      showToast(
+        error.response?.data?.message || "Failed to update user",
+        "error"
+      );
       console.error(error);
     }
   }
@@ -128,7 +170,10 @@ document.addEventListener("DOMContentLoaded", () => {
         fetchUsers();
       } else showToast(res.message || "Failed to delete user", "error");
     } catch (error) {
-      showToast(error.response?.data?.message || "Failed to delete user", "error");
+      showToast(
+        error.response?.data?.message || "Failed to delete user",
+        "error"
+      );
       console.error(error);
     }
   }
@@ -139,15 +184,79 @@ document.addEventListener("DOMContentLoaded", () => {
         status: isActive ? "active" : "inactive",
       });
       if (res.success) {
-        showToast(`User ${isActive ? "activated" : "deactivated"} successfully`, "success");
+        showToast(
+          `User ${isActive ? "activated" : "deactivated"} successfully`,
+          "success"
+        );
         fetchUsers();
       } else showToast(res.message || "Failed to update status", "error");
     } catch (error) {
-      showToast(error.response?.data?.message || "Failed to update user status", "error");
+      showToast(
+        error.response?.data?.message || "Failed to update user status",
+        "error"
+      );
       console.error(error);
     }
   }
+  async function loadPeakHours() {
+    try {
+      const peakHoursContainer = document.getElementById("peak-hours-list");
+      if (!peakHoursContainer) return;
 
+      const response = await fetch("/api/admin/reports/peak-hours", {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        credentials: "same-origin",
+      });
+
+      const data = await response.json();
+
+      if (!data.success || !data.peak_hours || data.peak_hours.length === 0) {
+        peakHoursContainer.innerHTML = `
+        <div class="text-center p-4 text-gray-500">
+          No activity data available
+        </div>
+      `;
+        return;
+      }
+
+      // Get the maximum count for scaling the bars
+      const maxCount = Math.max(...data.peak_hours.map((h) => h.count));
+
+      // Build HTML for peak hours
+      const peakHoursHTML = data.peak_hours
+        .map((item) => {
+          const percentage = Math.round((item.count / maxCount) * 100);
+
+          return `
+        <div class="mb-3">
+          <div class="flex justify-between mb-1">
+            <div class="text-lg font-bold text-red-600">${item.hour}</div>
+            <div class="text-gray-700">${item.count} tasks</div>
+          </div>
+          <div class="w-full bg-gray-200 rounded-full h-2.5">
+            <div class="bg-red-600 h-2.5 rounded-full" style="width: ${percentage}%"></div>
+          </div>
+        </div>
+      `;
+        })
+        .join("");
+
+      peakHoursContainer.innerHTML = peakHoursHTML;
+    } catch (error) {
+      console.error("Error loading peak hours:", error);
+      const peakHoursContainer = document.getElementById("peak-hours-list");
+      if (peakHoursContainer) {
+        peakHoursContainer.innerHTML = `
+        <div class="text-center p-4 text-red-500">
+          Error loading peak hours data
+        </div>
+      `;
+      }
+    }
+  }
   // ===== UI RENDERING =====
 
   function renderUsers() {
@@ -172,13 +281,23 @@ document.addEventListener("DOMContentLoaded", () => {
           : '<span class="px-2 py-1 bg-red-100 text-red-800 rounded-full text-xs">Inactive</span>';
 
       row.innerHTML = `
-        <td class="px-6 py-4 text-sm font-medium text-gray-900">${escapeHTML(user.id)}</td>
-        <td class="px-6 py-4 text-sm text-gray-700">${escapeHTML(user.full_name)}</td>
-        <td class="px-6 py-4 text-sm text-gray-700">${escapeHTML(user.email)}</td>
-        <td class="px-6 py-4 text-sm text-gray-700 capitalize">${escapeHTML(user.role)}</td>
+        <td class="px-6 py-4 text-sm font-medium text-gray-900">${escapeHTML(
+          user.id
+        )}</td>
+        <td class="px-6 py-4 text-sm text-gray-700">${escapeHTML(
+          user.full_name
+        )}</td>
+        <td class="px-6 py-4 text-sm text-gray-700">${escapeHTML(
+          user.email
+        )}</td>
+        <td class="px-6 py-4 text-sm text-gray-700 capitalize">${escapeHTML(
+          user.role
+        )}</td>
         <td class="px-6 py-4 text-left">${statusBadge}</td>
         <td class="px-6 py-4 text-center">
-          <button class="edit-user-btn text-blue-600 hover:text-blue-800 mx-1" data-id="${user.id}">
+          <button class="edit-user-btn text-blue-600 hover:text-blue-800 mx-1" data-id="${
+            user.id
+          }">
             <i class="fas fa-edit text-lg"></i>
           </button>
           <button class="status-user-btn text-${
@@ -190,7 +309,9 @@ document.addEventListener("DOMContentLoaded", () => {
               user.status === "active" ? "toggle-on" : "toggle-off"
             } text-lg"></i>
           </button>
-          <button class="delete-user-btn text-red-600 hover:text-red-800 mx-1" data-id="${user.id}">
+          <button class="delete-user-btn text-red-600 hover:text-red-800 mx-1" data-id="${
+            user.id
+          }">
             <i class="fas fa-trash-alt text-lg"></i>
           </button>
         </td>
@@ -213,10 +334,14 @@ document.addEventListener("DOMContentLoaded", () => {
       btn.addEventListener("click", () => editUser(btn.dataset.id));
     });
     document.querySelectorAll(".delete-user-btn").forEach((btn) => {
-      btn.addEventListener("click", () => openDeleteConfirmation(btn.dataset.id));
+      btn.addEventListener("click", () =>
+        openDeleteConfirmation(btn.dataset.id)
+      );
     });
     document.querySelectorAll(".status-user-btn").forEach((btn) => {
-      btn.addEventListener("click", () => openStatusChangeConfirmation(btn.dataset.id));
+      btn.addEventListener("click", () =>
+        openStatusChangeConfirmation(btn.dataset.id)
+      );
     });
   }
 
@@ -240,7 +365,8 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("user-role").value = user.role;
     document.getElementById("user-password").required = false;
 
-    userModalTitle.innerHTML = '<i class="fas fa-user-edit mr-2"></i> Edit User';
+    userModalTitle.innerHTML =
+      '<i class="fas fa-user-edit mr-2"></i> Edit User';
     userModal.classList.remove("hidden");
   }
 
@@ -291,23 +417,23 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // ===== LOGOUT =====
- document.addEventListener("click", async (e) => {
-  const btn = e.target.closest(".logout-btn");
-  if (!btn) return;
+  document.addEventListener("click", async (e) => {
+    const btn = e.target.closest(".logout-btn");
+    if (!btn) return;
 
-  e.preventDefault();
-  btn.disabled = true;
+    e.preventDefault();
+    btn.disabled = true;
 
-  try {
-    await Post("/auth/logout");
-    showToast("Logged out successfully", "success");
-    setTimeout(() => window.location.replace("/login"), 800);
-  } catch (err) {
-    const msg = err?.response?.data?.message || "Logout failed";
-    showToast(msg, "error");
-    btn.disabled = false;
-  }
-});
+    try {
+      await Post("/auth/logout");
+      showToast("Logged out successfully", "success");
+      setTimeout(() => window.location.replace("/login"), 800);
+    } catch (err) {
+      const msg = err?.response?.data?.message || "Logout failed";
+      showToast(msg, "error");
+      btn.disabled = false;
+    }
+  });
 
   // ===== EVENT BINDINGS =====
   openAddUserBtn.addEventListener("click", openAddUserModal);
@@ -343,4 +469,5 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Load users initially
   fetchUsers();
+  loadPeakHours();
 });

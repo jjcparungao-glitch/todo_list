@@ -1,0 +1,2 @@
+INSERT INTO users (email, password, role, full_name, status)
+VALUES ('admin@amaes.edu.ph', '$2b$12$0fjMMaD1WxD8VnZh1H.9m.HXqFF0g5/c1EDWqNafLBZb6yYbdZKKS', 'admin', 'Administrator', 'active');

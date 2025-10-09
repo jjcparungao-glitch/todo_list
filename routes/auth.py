@@ -39,6 +39,8 @@ def login():
         resp = jsonify({'success': True, 'message': 'Login successful'})
         set_access_cookies(resp, access_token)
         set_refresh_cookies(resp, refresh_token)
+        cursor.execute('INSERT INTO activity_logs (user_id, action) VALUES (?, ?)', (user_id, 'login'))
+        db.commit()
         return resp, 200
     except Exception as e:
         logger.error(f"Error during login: {str(e)}")
@@ -77,6 +79,7 @@ def signup():
             VALUES (?, ?, ?, ?, ?)
         ''', (email, hashed_password, role, full_name, status))
         user_id = cursor.lastrowid
+        cursor.execute('INSERT INTO activity_logs (user_id, action) VALUES (?, ?)', (user_id, 'signup'))
         db.commit()
         return jsonify({'success': True, 'message': 'User created successfully', 'user_id': user_id}), 201
     except Exception as e:
@@ -86,13 +89,19 @@ def signup():
 @auth.route('/refresh', methods=['POST'])
 @jwt_required(refresh=True)
 def refresh():
-    ident = str(get_jwt_identity())
-    claims = get_jwt()
-    role = claims.get('role')
-    new_access = create_access_token(identity=ident, additional_claims={'role': role})
-    resp = jsonify({'success': True, 'message': 'Token refreshed'})
-    set_access_cookies(resp, new_access)
-    return resp, 200
+    try:
+        ident = str(get_jwt_identity())
+        claims = get_jwt()
+        role = claims.get('role')
+        logger.info(f"Refreshing token for user {ident} with role {role}")
+        new_access = create_access_token(identity=ident, additional_claims={'role': role})
+        resp = jsonify({'success': True, 'message': 'Token refreshed'})
+        set_access_cookies(resp, new_access)
+
+        return resp, 200
+    except Exception as e:
+        logger.error(f"Token refresh failed: {str(e)}")
+        return jsonify({'success': False, 'message': 'Token refresh failed'}), 500
 
 @auth.route('/logout', methods=['POST'])
 @jwt_required(verify_type=False)  # accept access or refresh
@@ -105,9 +114,12 @@ def logout():
             "INSERT OR IGNORE INTO token_blocklist (jti, type, expires_at) VALUES (?, ?, ?)",
             (j["jti"], j.get("type", "access"), int(j["exp"]))
         )
+        user_id = get_jwt_identity()
+        cursor.execute('INSERT INTO activity_logs (user_id, action) VALUES (?, ?)', (user_id, 'logout'))
         db.commit()
         resp = jsonify({'success': True, 'message': 'Logout successful'})
         unset_jwt_cookies(resp)
+        
         return resp, 200
     except Exception as e:
         logger.error(f"Error during logout: {str(e)}")
