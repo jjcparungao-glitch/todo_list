@@ -65,6 +65,7 @@ def create_task():
     except Exception as e:
         logger.error(f"Error creating task: {str(e)}")
         return jsonify({'success': False, 'message': 'Internal server error'}), 500
+
 #  Start task (from pending state)
 @users.route('/start/<int:task_id>', methods=['PUT'])
 @jwt_required()
@@ -193,18 +194,28 @@ def stop_task(task_id):
             user_id = get_jwt_identity()
             now = datetime.now(timezone.utc).isoformat()
 
-        # Update task
-        cursor.execute("""
-            UPDATE tasks 
-            SET status = 'completed', end_time = ?, updated_at = ?
-            WHERE id = ? AND user_id = ?
-        """, (now, now, task_id, user_id))
+            # Verify task ownership
+            cursor.execute("SELECT * FROM tasks WHERE id = ? AND user_id = ?", (task_id, user_id))
+            row = cursor.fetchone()
+            if not row:
+                return jsonify({'success': False, 'message': 'Task not found'}), 404
 
-        cursor.execute("INSERT INTO activity_logs (user_id, action) VALUES (?, ?)", 
-                     (user_id, f'completed task {task_id}'))
-        db.commit()
+            # Update task
+            cursor.execute("""
+                UPDATE tasks 
+                SET status = 'completed', end_time = ?, updated_at = ?
+                WHERE id = ? AND user_id = ?
+            """, (now, now, task_id, user_id))
 
-        task = fetch_task(cursor, task_id, user_id)
+            # Log user activity
+            cursor.execute("""
+                INSERT INTO activity_logs (user_id, action) VALUES (?, ?)
+            """, (user_id, f'completed task {task_id}'))
+
+            db.commit()
+
+            task = fetch_task(cursor, task_id, user_id)
+
         return jsonify({'success': True, 'message': 'Task completed successfully', 'task': task}), 200
 
     except Exception as e:
