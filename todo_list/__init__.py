@@ -9,9 +9,17 @@ from datetime import timedelta
 
 load_dotenv()
 
+redis_uri = os.getenv("REDIS_URL") #for deployment
+limiter = Limiter(
+        key_func=get_remote_address,
+        # storage_uri=redis_uri,  #for deployment
+        storage_uri="memory://",  #for local testing only
+        default_limits=["200 per day", "50 per hour"],
+    )
 def create_app():
     app = Flask(__name__)
-    limiter = Limiter(get_remote_address, app=app)
+
+    limiter.init_app(app)
     # --- Config ---
     app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'devsecret')
     app.config['JWT_SECRET_KEY'] = os.getenv('JWT_SECRET', 'devsecret')

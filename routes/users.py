@@ -1,8 +1,10 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from datetime import datetime, timezone
+
+
 from utils import db_transaction, logger
-from flask_limiter import Limiter
+from todo_list import limiter
 from init_db import get_db
 
 users = Blueprint('users', __name__)
@@ -30,7 +32,7 @@ def get_active_task(cursor, user_id):
 
 @users.route('/create', methods=['POST'])
 @jwt_required()
-@Limiter.limit("10 per minute")
+@limiter.limit("10 per minute")
 def create_task():
     try:
         with db_transaction() as db:    
@@ -70,7 +72,7 @@ def create_task():
 
 #  Start task (from pending state)
 @users.route('/start/<int:task_id>', methods=['PUT'])
-@Limiter.limit("10 per minute")  
+@limiter.limit("10 per minute")
 @jwt_required()
 def start_existing_task(task_id):
     try:
@@ -190,7 +192,7 @@ def start_existing_task(task_id):
 #  Stop/complete task
 @users.route('/stop/<int:task_id>', methods=['PUT'])
 @jwt_required()
-@Limiter.limit("10 per minute")  
+@limiter.limit("10 per minute")  
 def stop_task(task_id):
     try:
         with db_transaction() as db:
@@ -230,7 +232,7 @@ def stop_task(task_id):
 #  Get user’s active task (for auto-resume)
 @users.route('/active', methods=['GET'])
 @jwt_required()
-@Limiter.limit("10 per minute")  
+@limiter.limit("10 per minute")  
 def get_user_active_task():
     try:
         db = get_db()
@@ -318,7 +320,7 @@ def delete_task(task_id):
     
 @users.route('/edit/<int:task_id>', methods=['PUT'])
 @jwt_required()
-@Limiter.limit("10 per minute")
+@limiter.limit("10 per minute")
 def edit_task(task_id):
     try:
         with db_transaction() as db:    

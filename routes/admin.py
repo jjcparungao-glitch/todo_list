@@ -1,6 +1,6 @@
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt, get_jwt_identity, verify_jwt_in_request
-from flask_limiter import Limiter
+from todo_list import limiter
 from utils import (sanitize_full_name, validate_email, validate_password, validate_status, hash_password, logger, admin_required, db_transaction)
 import sqlite3
 from init_db import get_db
@@ -56,7 +56,7 @@ def get_users():
 
 # CREATE new user
 @admin.route('/users/create', methods=['POST'])
-@Limiter.limit("10 per minute")
+@limiter.limit("10 per minute")
 @admin_required
 def create_user():
     try:
@@ -128,7 +128,7 @@ def create_user():
 
 # UPDATE user
 @admin.route('/users/update/<int:user_id>', methods=['PUT'])
-@Limiter.limit("10 per minute")
+@limiter.limit("10 per minute")
 @admin_required
 def update_user(user_id):
     try:
@@ -256,7 +256,7 @@ def delete_user(user_id):
 
 #update status only
 @admin.route('/users/status/<int:user_id>', methods=['PATCH'])
-@Limiter.limit("10 per minute")
+@limiter.limit("10 per minute")
 @admin_required
 def update_user_status(user_id):
     try:

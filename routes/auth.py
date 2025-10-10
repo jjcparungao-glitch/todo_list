@@ -1,5 +1,5 @@
 from flask import Blueprint, jsonify, request
-from flask_limiter import Limiter
+from todo_list import limiter
 from utils import validate_email, validate_password, validate_status, hash_password, logger, verify_password,db_transaction
 from init_db import get_db
 from flask_jwt_extended import (
@@ -10,7 +10,7 @@ from flask_jwt_extended import (
 auth = Blueprint('auth', __name__)
 
 @auth.route('/login', methods=['POST'])
-@Limiter.limit("10 per minute")
+@limiter.limit("10 per minute")
 def login():
     try:
         data = request.get_json()
@@ -51,7 +51,7 @@ def login():
         return jsonify({'success': False, 'message': 'Internal server error'}), 500
 
 @auth.route('/signup', methods=['POST'])
-@Limiter.limit("5 per minute")
+@limiter.limit("5 per minute")
 def signup():
     try:
         data = request.get_json() or {}
