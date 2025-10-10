@@ -1,6 +1,32 @@
 <!DOCTYPE html>
 <html lang="en">
   <head>
+    <link
+      rel="icon"
+      type="image/x-icon"
+      href="{{ url_for('static', filename='/favicon_io/favicon.ico') }}"
+    />
+    <link
+      rel="apple-touch-icon"
+      sizes="180x180"
+      href="{{ url_for('static', filename='favicon_io/apple-touch-icon.png') }}"
+    />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="32x32"
+      href="{{ url_for('static', filename='favicon_io/favicon-32x32.png') }}"
+    />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="16x16"
+      href="{{ url_for('static', filename='favicon_io/favicon-16x16.png') }}"
+    />
+    <link
+      rel="manifest"
+      href="{{ url_for('static', filename='favicon_io/site.webmanifest') }}"
+    />
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AMA TaskHub - User</title>
@@ -224,8 +250,7 @@
         <!-- Task Selection -->
         <div
           id="task-selection-container"
-          class="overflow-y-auto max-h-[35vh] md:max-h-[20vh] scrollbar-thin  md:scrollbar-thumb-gray-300 md:scrollbar-track-gray-100 w-full max-w-md mx-auto mt-4 rounded-2xl shadow-inner p-4"
-          
+          class="overflow-y-auto max-h-[35vh] md:max-h-[20vh] scrollbar-thin md:scrollbar-thumb-gray-300 md:scrollbar-track-gray-100 w-full max-w-md mx-auto mt-4 rounded-2xl shadow-inner p-4"
         >
           <div
             id="task-selection"
