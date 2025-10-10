@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+import datetime
 import os, re, logging
 import sqlite3
 from time import sleep, sleep, time
@@ -133,3 +134,56 @@ def db_transaction(max_retries: int = 5):
     if db:
         db.rollback()
     raise last_exception or sqlite3.OperationalError("Database transaction failed after retries")
+
+def calculate_completion_time_hours(start_time, end_time):
+    """Calculate completion time in hours between start_time and end_time."""
+    try:
+        if not start_time or not end_time:
+            return None
+
+        # Convert to datetime objects if they're strings
+        if isinstance(start_time, str):
+            start_dt = datetime.datetime.fromisoformat(start_time.replace('Z', '+00:00'))
+        else:
+            start_dt = start_time
+
+        if isinstance(end_time, str):
+            end_dt = datetime.datetime.fromisoformat(end_time.replace('Z', '+00:00'))
+        else:
+            end_dt = end_time
+
+        # Calculate difference in hours
+        time_diff = end_dt - start_dt
+        completion_hours = time_diff.total_seconds() / 3600
+
+        return completion_hours if completion_hours >= 0 else None
+
+    except Exception as e:
+        logger.error(f"Error calculating completion time: {e}")
+        return None
+
+
+def calculate_completion_time_minutes(start_time, end_time):
+    """Calculate completion time in minutes between start_time and end_time."""
+    try:
+        if not start_time or not end_time:
+            return None
+
+        if isinstance(start_time, str):
+            start_dt = datetime.datetime.fromisoformat(start_time)
+        else:
+            start_dt = start_time
+
+        if isinstance(end_time, str):
+            end_dt = datetime.datetime.fromisoformat(end_time)
+        else:
+            end_dt = end_time
+
+        time_diff = end_dt - start_dt
+        completion_minutes = time_diff.total_seconds() / 60
+
+        return completion_minutes if completion_minutes >= 0 else None
+
+    except Exception as e:
+        logger.error(f"Error calculating completion time: {e}")
+        return None

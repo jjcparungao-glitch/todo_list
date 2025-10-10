@@ -5,90 +5,183 @@ const chartInstances = {
   taskStatus: null,
   tasksPerDay: null,
   mostActive: null,
+  userGrowth: null,
+  productivity: null,
+  productiveHours: null,
 };
 
+let globalPeriod = "today";
+let globalDateFilter = getPeriodDateRange(globalPeriod);
+
 document.addEventListener("DOMContentLoaded", async () => {
-  try {
-    // Add to chartInstances
-    chartInstances.userGrowth = null;
-    chartInstances.productivity = null;
-    chartInstances.productiveHours = null;
-
-    // Initialize all charts and data
-    await loadSummary();
-    await loadDashboardStats(); // New dashboard stats
-    await renderTaskSummary();
-    await renderDailyTasks();
-    await renderMostActiveUsers();
-    await loadActivityLog();
-
-    // Initialize new charts
-    await renderUserGrowth();
-    await renderActivityHeatmap();
-    await renderProductivityScore();
-    await renderProductiveHours();
-    await loadUserTaskAnalysis();
-
-    // Set up event listeners
-    const growthPeriod = document.getElementById("growth-period");
-    if (growthPeriod) {
-      growthPeriod.addEventListener("change", () => {
-        renderUserGrowth(growthPeriod.value);
-      });
-    }
-
-    const filterBtn = document.getElementById("filter-tasks");
-    if (filterBtn) {
-      filterBtn.addEventListener("click", () => {
-        const startDate = document.getElementById("task-start-date").value;
-        const endDate = document.getElementById("task-end-date").value;
-        loadUserTaskAnalysis(startDate, endDate);
-      });
-    }
-  } catch (error) {
-    console.error("Error initializing reports:", error);
+  // Set up period filter event
+  const periodFilter = document.getElementById("global-period-filter");
+  if (periodFilter) {
+    periodFilter.addEventListener("change", () => {
+      globalPeriod = periodFilter.value;
+      globalDateFilter = getPeriodDateRange(globalPeriod);
+      refreshAllReports();
+    });
+    // Set default filter
+    globalPeriod = periodFilter.value || "today";
+    globalDateFilter = getPeriodDateRange(globalPeriod);
   }
+  await initializeReports();
+  setupEventListeners();
 });
 
+async function initializeReports() {
+  // Load summary and activity log without date filters
+  await loadSummary();
+  await loadActivityLog();
+
+  // Load everything else with current date filters
+  await refreshAllReports();
+}
+
+function setupEventListeners() {
+  // Centralized date filter
+  const dateFilterBtn = document.getElementById("apply-date-filter");
+  if (dateFilterBtn) {
+    dateFilterBtn.addEventListener("click", applyGlobalDateFilter);
+  }
+
+  // Clear date filter
+  const clearFilterBtn = document.getElementById("clear-date-filter");
+  if (clearFilterBtn) {
+    clearFilterBtn.addEventListener("click", clearGlobalDateFilter);
+  }
+
+  // Growth period filter
+  const growthPeriod = document.getElementById("growth-period");
+  if (growthPeriod) {
+    growthPeriod.addEventListener("change", () => {
+      renderUserGrowth(growthPeriod.value);
+    });
+  }
+
+  // Refresh button
+  const refreshButton = document.getElementById("refresh-reports");
+  if (refreshButton) {
+    refreshButton.addEventListener("click", refreshAllReports);
+  }
+}
+
+// function applyGlobalDateFilter() {
+//   const startDate = document.getElementById("global-start-date").value;
+//   const endDate = document.getElementById("global-end-date").value;
+
+//   globalDateFilter = {
+//     startDate: startDate || null,
+//     endDate: endDate || null,
+//   };
+
+//   refreshAllReports();
+// }
+
+// function clearGlobalDateFilter() {
+//   globalDateFilter = { startDate: null, endDate: null };
+//   document.getElementById("global-start-date").value = "";
+//   document.getElementById("global-end-date").value = "";
+//   refreshAllReports();
+// }
+
+async function refreshAllReports() {
+  try {
+    // Refresh all reports that should use date filters
+    await Promise.all([
+      loadDashboardStats(),
+      renderTaskSummary(),
+      renderDailyTasks(),
+      renderMostActiveUsers(),
+      renderUserGrowth(),
+      renderActivityHeatmap(),
+      renderProductivityScore(),
+      renderProductiveHours(),
+      loadUserTaskAnalysis(),
+      loadUserStatsCards(),
+    ]);
+  } catch (error) {
+    console.error("Error refreshing reports:", error);
+  }
+}
 async function loadSummary() {
   try {
+    const adminEl = document.getElementById("dashboard-admin-users");
+    const regularEl = document.getElementById("dashboard-regular-users");
+    const totalEl = document.getElementById("dashboard-total-users");
+
+    if (!adminEl || !regularEl || !totalEl) {
+      setTimeout(loadSummary, 100);
+      return;
+    }
+
     const res = await Get("/admin/reports/totals");
-    console.log("Summary data:", res);
     if (res.success) {
       document.getElementById("dashboard-total-users").textContent =
         res.total_users;
+      document.getElementById("dashboard-admin-users").textContent =
+        res.admin_users;
+      document.getElementById("dashboard-regular-users").textContent =
+        res.regular_users;
       document.getElementById("total-users").textContent = res.total_users;
       document.getElementById("active-users").textContent = res.active_users;
       document.getElementById("total-tasks").textContent = res.total_tasks;
       document.getElementById("total-logs").textContent = res.total_logs;
+      document.getElementById("dashboard-ongoing-tasks").textContent =
+        res.ongoing_tasks || 0;
 
-      
+      document.getElementById("dashboard-completed-tasks").textContent =
+        res.completed_tasks || 0;
+      document.getElementById("dashboard-pending-tasks").textContent =
+        res.pending_tasks || 0;
+
       document.querySelectorAll(
         ".bg-white .text-2xl.font-bold.text-gray-800.mt-2"
-      )[1].textContent = res.ongoing_tasks || 0; 
+      )[1].textContent = res.ongoing_tasks || 0;
       document.querySelectorAll(
         ".bg-white .text-2xl.font-bold.text-gray-800.mt-2"
-      )[2].textContent = res.completed_tasks || 0; 
+      )[2].textContent = res.completed_tasks || 0;
     }
   } catch (error) {
     console.error("Error loading summary data:", error);
   }
 }
 
+async function loadActivityLog() {
+  try {
+    const activityTable = document.getElementById("activity-table");
+    if (!activityTable) return;
+
+    const res = await Get("/admin/reports/recent-activity");
+    if (!res.success) {
+      renderEmptyActivityLog("No activity data available");
+      return;
+    }
+
+    renderActivityLog(res.logs || []);
+  } catch (error) {
+    console.error("Error loading activity log:", error);
+    renderEmptyActivityLog("Unable to load activity data");
+  }
+}
+
 async function renderTaskSummary() {
   try {
-    const res = await Get("/admin/reports/task-summary");
+    const url = buildUrlWithParams(
+      "/admin/reports/task-summary",
+      globalDateFilter
+    );
+    const res = await Get(url);
     if (!res.success) return;
 
     const canvas = document.getElementById("taskStatusChart");
     const ctx = canvas.getContext("2d");
 
-    // Destroy existing chart if it exists
     if (chartInstances.taskStatus) {
       chartInstances.taskStatus.destroy();
     }
 
-    // Create new chart
     chartInstances.taskStatus = new Chart(ctx, {
       type: "doughnut",
       data: {
@@ -96,12 +189,7 @@ async function renderTaskSummary() {
         datasets: [
           {
             data: res.data,
-            backgroundColor: [
-              "#4f46e5", // Pending (Blue)
-              "#f59e0b", // In-progress (Amber)
-              "#d97706", // Paused (Yellow-Orange)
-              "#16a34a", // Completed (Green)
-            ],
+            backgroundColor: ["#4f46e5", "#f59e0b", "#d97706", "#16a34a"],
           },
         ],
       },
@@ -109,10 +197,7 @@ async function renderTaskSummary() {
         responsive: true,
         plugins: {
           legend: { position: "bottom" },
-          title: {
-            display: true,
-            text: "Task Status Distribution",
-          },
+          title: { display: true, text: "Task Status Distribution" },
         },
       },
     });
@@ -123,18 +208,20 @@ async function renderTaskSummary() {
 
 async function renderDailyTasks() {
   try {
-    const res = await Get("/admin/reports/daily-tasks");
+    const url = buildUrlWithParams(
+      "/admin/reports/daily-tasks",
+      globalDateFilter
+    );
+    const res = await Get(url);
     if (!res.success) return;
 
     const canvas = document.getElementById("tasksPerDayChart");
     const ctx = canvas.getContext("2d");
 
-    // Destroy existing chart if it exists
     if (chartInstances.tasksPerDay) {
       chartInstances.tasksPerDay.destroy();
     }
 
-    // Create new chart
     chartInstances.tasksPerDay = new Chart(ctx, {
       type: "line",
       data: {
@@ -152,12 +239,7 @@ async function renderDailyTasks() {
       },
       options: {
         scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
-        plugins: {
-          title: {
-            display: true,
-            text: "Tasks Created Per Day",
-          },
-        },
+        plugins: { title: { display: true, text: "Tasks Created Per Day" } },
       },
     });
   } catch (error) {
@@ -167,18 +249,20 @@ async function renderDailyTasks() {
 
 async function renderMostActiveUsers() {
   try {
-    const res = await Get("/admin/reports/most-active-users");
+    const url = buildUrlWithParams(
+      "/admin/reports/most-active-users",
+      globalDateFilter
+    );
+    const res = await Get(url);
     if (!res.success) return;
 
     const canvas = document.getElementById("mostActiveChart");
     const ctx = canvas.getContext("2d");
 
-    // Destroy existing chart if it exists
     if (chartInstances.mostActive) {
       chartInstances.mostActive.destroy();
     }
 
-    // Create new chart
     chartInstances.mostActive = new Chart(ctx, {
       type: "bar",
       data: {
@@ -195,10 +279,7 @@ async function renderMostActiveUsers() {
         indexAxis: "y",
         plugins: {
           legend: { display: false },
-          title: {
-            display: true,
-            text: "Most Active Users",
-          },
+          title: { display: true, text: "Most Active Users" },
         },
       },
     });
@@ -207,45 +288,44 @@ async function renderMostActiveUsers() {
   }
 }
 
-async function loadActivityLog() {
-  try {
-    // First check if the element exists to avoid unnecessary API calls
-    const activityTable = document.getElementById("activity-table");
-    if (!activityTable) return;
+function getPeriodDateRange(period) {
+  const now = new Date();
+  let startDate = null,
+    endDate = null;
+  const format = (d) => d.toISOString().slice(0, 10);
 
-    const res = await Get("/admin/reports/recent-activity");
-    if (!res.success) {
-      console.log("Activity log API returned unsuccessful response");
-      // Show a user-friendly message in the table
-      renderEmptyActivityLog("No activity data available");
-      return;
-    }
-
-    renderActivityLog(res.logs || []);
-  } catch (error) {
-    console.error("Error loading activity log:", error);
-    // Show a user-friendly message in the table when API fails
-    renderEmptyActivityLog("Unable to load activity data");
+  switch (period) {
+    case "today":
+      startDate = format(now);
+      endDate = format(now);
+      break;
+    case "week":
+      const weekStart = new Date(now);
+      weekStart.setDate(now.getDate() - now.getDay());
+      startDate = format(weekStart);
+      endDate = format(now);
+      break;
+    case "month":
+      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+      startDate = format(monthStart);
+      endDate = format(now);
+      break;
+    case "year":
+      const yearStart = new Date(now.getFullYear(), 0, 1);
+      startDate = format(yearStart);
+      endDate = format(now);
+      break;
+    case "all":
+      startDate = null;
+      endDate = null;
+      break;
+    default:
+      startDate = format(now);
+      endDate = format(now);
   }
+  return { startDate, endDate };
 }
-function renderEmptyActivityLog(message) {
-  const activityTable = document.getElementById("activity-table");
-  if (!activityTable) return;
 
-  // Clear any existing content
-  activityTable.innerHTML = "";
-
-  // Add a message row
-  const row = document.createElement("tr");
-  row.innerHTML = `<td colspan="3" class="px-6 py-4 text-center text-gray-500">${escapeHTML(
-    message
-  )}</td>`;
-  activityTable.appendChild(row);
-
-  // Hide any existing card container
-  const cardContainer = document.getElementById("activity-cards-container");
-  if (cardContainer) cardContainer.remove();
-}
 function renderActivityLog(logs) {
   const activityTable = document.getElementById("activity-table");
   if (!activityTable) return;
@@ -264,25 +344,39 @@ function renderActivityLog(logs) {
     const tableContainer = activityTable.closest(".overflow-x-auto");
     if (tableContainer) {
       const cardContainer = document.createElement("div");
-      cardContainer.className = "grid grid-cols-1 gap-4 p-4";
+      cardContainer.className = "grid grid-cols-1 gap-3 p-4";
       cardContainer.id = "activity-cards-container";
 
       logs.forEach((log) => {
         const card = document.createElement("div");
-        card.className = "bg-gray-50 p-4 rounded-lg shadow-sm";
+        card.className =
+          "bg-white p-4 rounded-lg shadow border border-gray-200 hover:shadow-md transition-shadow duration-200";
 
-        const timestamp = new Date(
-          log.timestamp || Date.now()
-        ).toLocaleString();
+        const timestamp = new Date(log.timestamp || Date.now());
+        const timeString = timestamp.toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+        const dateString = timestamp.toLocaleDateString();
 
         card.innerHTML = `
-          <div class="font-medium text-gray-800 mb-2">${escapeHTML(
-            log.user || "System"
-          )}</div>
-          <div class="text-gray-600 mb-2">${escapeHTML(
-            log.action || "Unknown action"
-          )}</div>
-          <div class="text-xs text-gray-500">${timestamp}</div>
+          <div class="flex justify-between items-start mb-3">
+            <div class="font-semibold text-gray-800 text-sm truncate flex-1 mr-2">
+              ${escapeHTML(log.user || "System")}
+            </div>
+            <div class="text-xs text-gray-500 whitespace-nowrap">
+              ${timeString}
+            </div>
+          </div>
+          <div class="text-gray-700 text-sm mb-3 line-clamp-2">
+            ${escapeHTML(log.action || "Unknown action")}
+          </div>
+          <div class="flex justify-between items-center">
+            <div class="text-xs text-gray-500">
+              ${dateString}
+            </div>
+            <div class="w-2 h-2 bg-green-500 rounded-full" title="Activity recorded"></div>
+          </div>
         `;
 
         cardContainer.appendChild(card);
@@ -292,25 +386,55 @@ function renderActivityLog(logs) {
       const oldCards = document.getElementById("activity-cards-container");
       if (oldCards) oldCards.remove();
 
+      // Hide the table and show cards
+      tableContainer.style.display = "none";
       tableContainer.parentNode.insertBefore(cardContainer, tableContainer);
-      tableContainer.classList.add("hidden", "md:block");
+
+      // Store reference to table container for later restoration
+      cardContainer.setAttribute("data-table-container", tableContainer.id);
     }
   } else {
     // Desktop table view
     const tableContainer = activityTable.closest(".overflow-x-auto");
     const cardContainer = document.getElementById("activity-cards-container");
 
-    if (tableContainer) tableContainer.classList.remove("hidden", "md:block");
-    if (cardContainer) cardContainer.remove();
+    // Show table container
+    if (tableContainer) {
+      tableContainer.style.display = "block";
+    }
+
+    // Remove card container if it exists
+    if (cardContainer) {
+      cardContainer.remove();
+    }
+
+    // Clear and populate table
+    activityTable.innerHTML = "";
 
     logs.forEach((log) => {
       const row = document.createElement("tr");
-      const timestamp = new Date(log.timestamp || Date.now()).toLocaleString();
+      row.className = "hover:bg-gray-50 transition-colors duration-150";
+
+      const timestamp = new Date(log.timestamp || Date.now());
+      const formattedTimestamp = timestamp.toLocaleString();
 
       row.innerHTML = `
-        <td class="px-6 py-4">${escapeHTML(log.user || "System")}</td>
-        <td class="px-6 py-4">${escapeHTML(log.action || "Unknown action")}</td>
-        <td class="px-6 py-4">${timestamp}</td>
+        <td class="px-6 py-4 whitespace-nowrap">
+          <div class="flex items-center">
+            <div class="w-2 h-2 bg-green-500 rounded-full mr-3"></div>
+            <span class="font-medium text-gray-900">${escapeHTML(
+              log.user || "System"
+            )}</span>
+          </div>
+        </td>
+        <td class="px-6 py-4 text-gray-700 max-w-md">
+          <div class="line-clamp-2">${escapeHTML(
+            log.action || "Unknown action"
+          )}</div>
+        </td>
+        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+          ${formattedTimestamp}
+        </td>
       `;
 
       activityTable.appendChild(row);
@@ -318,10 +442,129 @@ function renderActivityLog(logs) {
   }
 }
 
+function renderEmptyActivityLog(message) {
+  const activityTable = document.getElementById("activity-table");
+  if (!activityTable) return;
+
+  const isMobile = window.innerWidth < 768;
+
+  if (isMobile) {
+    const tableContainer = activityTable.closest(".overflow-x-auto");
+    const cardContainer = document.getElementById("activity-cards-container");
+
+    // Remove existing cards
+    if (cardContainer) cardContainer.remove();
+
+    // Create mobile empty state
+    const mobileEmptyContainer = document.createElement("div");
+    mobileEmptyContainer.className = "grid grid-cols-1 gap-4 p-4";
+    mobileEmptyContainer.id = "activity-cards-container";
+
+    const emptyCard = document.createElement("div");
+    emptyCard.className =
+      "bg-white p-8 rounded-lg shadow border border-gray-200 text-center";
+    emptyCard.innerHTML = `
+      <div class="text-gray-400 mb-3">
+        <i class="fas fa-clipboard-list text-4xl"></i>
+      </div>
+      <p class="text-gray-500 font-medium">${escapeHTML(message)}</p>
+      <p class="text-gray-400 text-sm mt-2">No recent activities to display</p>
+    `;
+
+    mobileEmptyContainer.appendChild(emptyCard);
+
+    // Hide table and show empty state
+    if (tableContainer) {
+      tableContainer.style.display = "none";
+      tableContainer.parentNode.insertBefore(
+        mobileEmptyContainer,
+        tableContainer
+      );
+    }
+  } else {
+    // Desktop empty state
+    activityTable.innerHTML = "";
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td colspan="3" class="px-6 py-8 text-center">
+        <div class="text-gray-400 mb-2">
+          <i class="fas fa-clipboard-list text-3xl"></i>
+        </div>
+        <p class="text-gray-500 font-medium">${escapeHTML(message)}</p>
+        <p class="text-gray-400 text-sm mt-1">No recent activities to display</p>
+      </td>
+    `;
+    activityTable.appendChild(row);
+
+    // Ensure table container is visible
+    const tableContainer = activityTable.closest(".overflow-x-auto");
+    if (tableContainer) {
+      tableContainer.style.display = "block";
+    }
+
+    // Remove any mobile card container
+    const cardContainer = document.getElementById("activity-cards-container");
+    if (cardContainer) cardContainer.remove();
+  }
+}
+
+// Update the resize handler to handle both activity log and user tasks
+window.addEventListener("resize", function () {
+  // Debounce the resize event
+  clearTimeout(window.resizeTimer);
+  window.resizeTimer = setTimeout(function () {
+    // Re-render both activity log and user tasks analysis on resize
+    loadActivityLog();
+    loadUserTaskAnalysis();
+  }, 250);
+});
+
+function getDateRange(filter) {
+  const now = new Date();
+  let startDate = null,
+    endDate = null;
+
+  // Format as YYYY-MM-DD
+  const format = (d) => d.toISOString().slice(0, 10);
+
+  switch (filter) {
+    case "today":
+      startDate = format(now);
+      endDate = format(now);
+      break;
+    case "week":
+      // Start of week (Sunday)
+      const weekStart = new Date(now);
+      weekStart.setDate(now.getDate() - now.getDay());
+      startDate = format(weekStart);
+      endDate = format(now);
+      break;
+    case "month":
+      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+      startDate = format(monthStart);
+      endDate = format(now);
+      break;
+    case "year":
+      const yearStart = new Date(now.getFullYear(), 0, 1);
+      startDate = format(yearStart);
+      endDate = format(now);
+      break;
+    case "all":
+      startDate = null;
+      endDate = null;
+      break;
+    default:
+      startDate = format(now);
+      endDate = format(now);
+  }
+  return { startDate, endDate };
+}
+
 async function loadDashboardStats() {
   try {
     // Load avg tasks per user
     const tasksRes = await Get("/admin/reports/avg-tasks");
+    console.log("Avg tasks per user response:", tasksRes);
     if (tasksRes.success) {
       document.getElementById("avg-tasks-per-user").textContent =
         tasksRes.avg_tasks;
@@ -341,13 +584,14 @@ async function loadDashboardStats() {
 // User Growth Chart
 async function renderUserGrowth(period = "monthly") {
   try {
-    const res = await Get(`/admin/reports/user-growth?period=${period}`);
+    const params = { ...globalDateFilter, period };
+    const url = buildUrlWithParams("/admin/reports/user-growth", params);
+    const res = await Get(url);
     if (!res.success) return;
 
     const canvas = document.getElementById("userGrowthChart");
     const ctx = canvas.getContext("2d");
 
-    // Destroy existing chart if it exists
     if (chartInstances.userGrowth) {
       chartInstances.userGrowth.destroy();
     }
@@ -368,12 +612,7 @@ async function renderUserGrowth(period = "monthly") {
         ],
       },
       options: {
-        scales: {
-          y: {
-            beginAtZero: true,
-            ticks: { precision: 0 },
-          },
-        },
+        scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
         plugins: {
           title: {
             display: true,
@@ -390,32 +629,29 @@ async function renderUserGrowth(period = "monthly") {
 // Activity Heatmap
 async function renderActivityHeatmap() {
   try {
-    const res = await Get("/admin/reports/activity-heatmap");
+    const url = buildUrlWithParams(
+      "/admin/reports/activity-heatmap",
+      globalDateFilter
+    );
+    const res = await Get(url);
     if (!res.success) return;
 
     const container = document.getElementById("activityHeatmap");
     container.innerHTML = "";
 
-    // Create heatmap grid with explicit width control
     const grid = document.createElement("div");
     grid.className = "grid-cols-25 gap-1";
 
-    // Add header (hours)
+    // ... rest of heatmap code (same as before)
     grid.appendChild(createCell("", "header"));
     for (let hour of res.xLabels) {
-      // Only show every other hour on smaller screens
       const hourCell = createCell(hour, "header-hour");
       grid.appendChild(hourCell);
     }
 
-    // Add rows with responsive layout
-    const maxValue = Math.max(...res.data.flat(), 1); // Ensure non-zero max
-
+    const maxValue = Math.max(...res.data.flat(), 1);
     res.data.forEach((dayData, dayIndex) => {
-      // Add day label
       grid.appendChild(createCell(res.yLabels[dayIndex], "header-day"));
-
-      // Add hour cells
       dayData.forEach((value) => {
         const intensity = maxValue > 0 ? value / maxValue : 0;
         const cell = createCell(value > 0 ? value : "", "data");
@@ -432,6 +668,7 @@ async function renderActivityHeatmap() {
     console.error("Error rendering activity heatmap:", error);
   }
 }
+
 function escapeHTML(text) {
   const div = document.createElement("div");
   div.textContent = text;
@@ -479,7 +716,11 @@ function getHeatColor(intensity) {
 // Productivity Score Chart
 async function renderProductivityScore() {
   try {
-    const res = await Get("/admin/reports/productivity-score");
+    const url = buildUrlWithParams(
+      "/admin/reports/productivity-score",
+      globalDateFilter
+    );
+    const res = await Get(url);
     if (!res.success) return;
 
     document.getElementById(
@@ -489,12 +730,10 @@ async function renderProductivityScore() {
     const canvas = document.getElementById("productivityChart");
     const ctx = canvas.getContext("2d");
 
-    // Destroy existing chart if it exists
     if (chartInstances.productivity) {
       chartInstances.productivity.destroy();
     }
 
-    // Only display top 5 users for readability
     const topLabels = res.labels.slice(0, 5);
     const topData = res.data.slice(0, 5);
 
@@ -511,23 +750,21 @@ async function renderProductivityScore() {
         ],
       },
       options: {
-        scales: {
-          y: {
-            beginAtZero: true,
-            max: 100,
-          },
-        },
+        scales: { y: { beginAtZero: true, max: 100 } },
       },
     });
   } catch (error) {
     console.error("Error rendering productivity chart:", error);
   }
 }
-
 // Productive Hours Chart
 async function renderProductiveHours() {
   try {
-    const res = await Get("/admin/reports/productive-hours");
+    const url = buildUrlWithParams(
+      "/admin/reports/productive-hours",
+      globalDateFilter
+    );
+    const res = await Get(url);
     if (!res.success) return;
 
     document.getElementById(
@@ -537,7 +774,6 @@ async function renderProductiveHours() {
     const canvas = document.getElementById("productiveHoursChart");
     const ctx = canvas.getContext("2d");
 
-    // Destroy existing chart if it exists
     if (chartInstances.productiveHours) {
       chartInstances.productiveHours.destroy();
     }
@@ -563,12 +799,7 @@ async function renderProductiveHours() {
       },
       options: {
         plugins: {
-          legend: {
-            position: "right",
-            labels: {
-              boxWidth: 12,
-            },
-          },
+          legend: { position: "right", labels: { boxWidth: 12 } },
         },
       },
     });
@@ -576,35 +807,113 @@ async function renderProductiveHours() {
     console.error("Error rendering productive hours chart:", error);
   }
 }
-
-async function loadUserTaskAnalysis(startDate = null, endDate = null) {
+async function loadUserStatsCards() {
   try {
-    // First check if the element exists
+    const tasksUrl = buildUrlWithParams(
+      "/admin/reports/avg-tasks",
+      globalDateFilter
+    );
+    const completionUrl = buildUrlWithParams(
+      "/admin/reports/avg-completion-time",
+      globalDateFilter
+    );
+
+    const [tasksRes, completionRes] = await Promise.all([
+      Get(tasksUrl),
+      Get(completionUrl),
+    ]);
+
+    if (!tasksRes.success || !completionRes.success) return;
+
+    const completionMap = {};
+    (completionRes.data || []).forEach((user) => {
+      completionMap[user.user_id] = user;
+    });
+
+    const users = (tasksRes.data || []).map((user) => {
+      const completion = completionMap[user.user_id] || {};
+      return {
+        ...user,
+        avg_completion_minutes: completion.avg_completion_minutes || 0,
+        completion_rate: completion.completion_rate || user.completion || 0,
+        total_hours_worked: completion.total_hours_worked || user.hours || 0,
+      };
+    });
+
+    renderUserStatsCards(users);
+  } catch (error) {
+    console.error("Error loading user stats cards:", error);
+  }
+}
+
+function renderUserStatsCards(users) {
+  const containerId = "user-stats-cards-container";
+  let container = document.getElementById(containerId);
+
+  // Create container if not exists
+  if (!container) {
+    container = document.createElement("div");
+    container.id = containerId;
+    container.className =
+      "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8";
+    // Insert into the reports section (choose your location)
+    const reportsSection = document.getElementById("reports-analytics");
+    reportsSection?.insertBefore(container, reportsSection.firstChild);
+  }
+
+  container.innerHTML = "";
+
+  users.forEach((user) => {
+    const card = document.createElement("div");
+    card.className =
+      "bg-white p-4 rounded-lg shadow-lg flex flex-col justify-between";
+
+    card.innerHTML = `
+      <div>
+        <h3 class="font-bold text-lg text-red-700 mb-2">${escapeHTML(
+          user.user
+        )}</h3>
+        <p class="text-gray-600 mb-1"><span class="font-semibold">Tasks:</span> ${
+          user.tasks
+        }</p>
+        <p class="text-gray-600 mb-1"><span class="font-semibold">Completion Rate:</span> ${
+          user.completion_rate
+        }%</p>
+        <p class="text-gray-600 mb-1"><span class="font-semibold">Hours Worked:</span> ${
+          user.total_hours_worked
+        } hrs</p>
+        <p class="text-gray-600 mb-1"><span class="font-semibold">Avg Completion Time (min):</span> ${
+          user.avg_completion_minutes || 0
+        } min</p>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+async function loadUserTaskAnalysis() {
+  try {
     const userTasksTable = document.getElementById("user-tasks-table");
     if (!userTasksTable) return;
 
-    // Build URL with parameters
-    const params = {};
-    if (startDate) params.start_date = startDate;
-    if (endDate) params.end_date = endDate;
-    const url = buildUrlWithParams("/admin/reports/avg-tasks", params);
-
+    const url = buildUrlWithParams(
+      "/admin/reports/avg-tasks",
+      globalDateFilter
+    );
     const res = await Get(url);
+
     if (!res.success) {
-      console.log("User tasks API returned unsuccessful response");
-      // Show a user-friendly message in the table
       renderEmptyUserTasks("No task analysis data available");
       return;
     }
 
-    // Render the data
     renderUserTasksAnalysis(res.data || []);
   } catch (error) {
     console.error("Error loading user task analysis:", error);
-    // Show a user-friendly message in the table when API fails
     renderEmptyUserTasks("Unable to load task analysis data");
   }
 }
+
 function renderEmptyUserTasks(message) {
   const userTasksTable = document.getElementById("user-tasks-table");
   if (!userTasksTable) return;
@@ -623,7 +932,11 @@ function renderEmptyUserTasks(message) {
   const cardContainer = document.getElementById("user-tasks-cards-container");
   if (cardContainer) cardContainer.remove();
 }
-
+function getCurrentDateRange() {
+  const filter =
+    document.getElementById("user-stats-date-filter")?.value || "today";
+  return getDateRange(filter);
+}
 function renderUserTasksAnalysis(data) {
   const userTasksTable = document.getElementById("user-tasks-table");
   if (!userTasksTable) return;
@@ -789,7 +1102,7 @@ if (refreshButton) {
       // Reset button state
       refreshButton.disabled = false;
       refreshButton.innerHTML =
-        '<i class="fas fa-sync-alt mr-2"></i> Refresh Data';
+        '<i class="fas fa-sync-alt mr-2"></i> Refresh';
     }
   });
 }

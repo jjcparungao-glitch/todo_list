@@ -256,6 +256,7 @@ document.addEventListener("DOMContentLoaded", async() => {
   const taskModalTitle = document.getElementById("task-modal-title");
   const deleteModal = document.getElementById("delete-modal");
   const openAddTaskBtn = document.getElementById("open-add-task");
+  const mgmtOpenAddTaskBtn = document.getElementById("mgmt-open-add-task");
   const closeTaskModalBtn = document.getElementById("close-task-modal");
   const cancelDeleteBtn = document.getElementById("cancel-delete");
   const confirmDeleteBtn = document.getElementById("confirm-delete");
@@ -820,6 +821,8 @@ document.addEventListener("DOMContentLoaded", async() => {
   // Event listeners
   if (openAddTaskBtn)
     openAddTaskBtn.addEventListener("click", openAddTaskModal);
+    if (mgmtOpenAddTaskBtn)
+      mgmtOpenAddTaskBtn.addEventListener("click", openAddTaskModal);
   if (closeTaskModalBtn)
     closeTaskModalBtn.addEventListener("click", closeTaskModal);
   if (taskForm) taskForm.addEventListener("submit", handleTaskFormSubmit);

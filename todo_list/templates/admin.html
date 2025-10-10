@@ -243,9 +243,26 @@
               <h2 class="text-lg font-semibold text-gray-700">Users</h2>
               <i class="fa-solid fa-users text-red-600 text-2xl"></i>
             </div>
+
+            <!-- Total Users -->
             <p class="text-gray-500">Total registered users</p>
             <p class="text-2xl font-bold text-gray-800 mt-2">
               <span id="dashboard-total-users">0</span>
+            </p>
+
+            <!-- Admin Users -->
+            <p class="text-gray-500 mt-4 hidden">Admin users</p>
+            <p class="text-2xl font-bold text-gray-800 mt-2 hidden">
+              <span id="dashboard-test-users">0</span>
+            </p>
+            <!-- Regular Users -->
+            <p class="text-gray-500 mt-4">Regular users</p>
+            <p class="text-2xl font-bold text-gray-800 mt-2">
+              <span id="dashboard-regular-users">0</span>
+            </p>
+            <p class="text-gray-500 mt-4">Admin users</p>
+            <p class="text-2xl font-bold text-gray-800 mt-2">
+              <span id="dashboard-admin-users">0</span>
             </p>
           </div>
 
@@ -258,9 +275,18 @@
               <i class="fa-solid fa-tasks text-red-600 text-2xl"></i>
             </div>
             <p class="text-gray-500">Ongoing tasks</p>
-            <p class="text-2xl font-bold text-gray-800 mt-2">0</p>
+            <p class="text-2xl font-bold text-gray-800 mt-2">
+              <span id="dashboard-ongoing-tasks">0</span>
+            </p>
+            <p class="text-gray-500">Pending tasks</p>
+            <p class="text-2xl font-bold text-gray-800 mt-2">
+              <span id="dashboard-pending-tasks">0</span>
+            </p>
+
             <p class="text-gray-500">Completed tasks</p>
-            <p class="text-2xl font-bold text-gray-800 mt-2">0</p>
+            <p class="text-2xl font-bold text-gray-800 mt-2">
+              <span id="dashboard-completed-tasks">0</span>
+            </p>
           </div>
 
           <!-- Card 3: Usage Stats -->
@@ -483,6 +509,7 @@
               </button>
               <button
                 type="submit"
+                id="save-user-btn"
                 class="px-4 py-2 bg-red-700 text-white rounded-lg hover:bg-red-800 transition"
               >
                 Save
@@ -552,13 +579,37 @@
             <i class="fas fa-chart-line text-red-600"></i>
             <span>Reports & Analytics</span>
           </h1>
-          <button
-            id="refresh-reports"
-            class="px-4 py-2 bg-red-600 text-white rounded-lg flex items-center gap-2 hover:bg-red-700"
-          >
-            <i class="fas fa-sync-alt"></i>
-            <span>Refresh</span>
-          </button>
+        </div>
+
+        <!-- Centralized Date Filter -->
+        <div class="bg-white p-4 rounded-lg shadow-lg mb-6">
+          <h3 class="text-lg font-semibold mb-3 flex items-center">
+            <i class="fas fa-filter text-red-600 mr-2"></i>
+            Time Period Filter
+          </h3>
+          <div class="flex gap-3 items-center justify-center w-full">
+            <select
+              id="global-period-filter"
+              class="px-3 md:px-60 py-3 md:py-3 border rounded-lg text-base font-medium shadow-sm"
+            >
+              <option value="today">Today</option>
+              <option value="week">This Week</option>
+              <option value="month">This Month</option>
+              <option value="year">This Year</option>
+              <option value="all">All Time</option>
+            </select>
+
+            <button
+              id="refresh-reports"
+              class="px-3 md:px-60 py-3 md:py-3 bg-red-600 text-white rounded-lg flex items-center gap-3 text-base font-semibold hover:bg-red-700 shadow-sm active:scale-95 transition"
+            >
+              <i class="fas fa-sync-alt text-lg"></i>
+              <span>Refresh</span>
+            </button>
+          </div>
+          <p class="text-sm text-gray-500 mt-2">
+            Applies to all charts and analytics below except Recent Activity
+          </p>
         </div>
 
         <!-- Dashboard Summary -->
@@ -673,56 +724,12 @@
           </div>
         </div>
 
-        <!-- Per-User Task Analysis -->
-        <div class="bg-white p-4 rounded-lg shadow-lg mb-8">
-          <div
-            class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-2"
-          >
-            <h3 class="font-semibold md:text-xs">Tasks Per User</h3>
-            <div
-              class="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-2 w-full sm:w-auto"
-            >
-              <input
-                type="date"
-                id="task-start-date"
-                class="px-2 py-1 border rounded text-sm w-full sm:w-auto"
-              />
-              <input
-                type="date"
-                id="task-end-date"
-                class="px-2 py-1 border rounded text-sm w-full sm:w-auto"
-              />
-              <button
-                id="filter-tasks"
-                class="px-2 py-1 bg-red-600 text-white rounded text-sm w-full sm:w-auto"
-              >
-                Apply Filter
-              </button>
-            </div>
-          </div>
-          <div class="overflow-x-auto">
-            <table class="min-w-full text-left">
-              <thead class="bg-gray-50 border-b">
-                <tr>
-                  <th class="px-6 py-3 text-sm font-medium text-gray-500">
-                    User
-                  </th>
-                  <th class="px-6 py-3 text-sm font-medium text-gray-500">
-                    Tasks
-                  </th>
-                  <th class="px-6 py-3 text-sm font-medium text-gray-500">
-                    Completion %
-                  </th>
-                  <th class="px-6 py-3 text-sm font-medium text-gray-500">
-                    Hours Worked
-                  </th>
-                </tr>
-              </thead>
-              <tbody id="user-tasks-table" class="divide-y"></tbody>
-            </table>
-          </div>
+        <div
+          id="user-stats-cards-container"
+          class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8 justify-center items-center"
+        >
+          <!-- Dynamic user stats cards will be inserted here -->
         </div>
-
         <!-- Activity Table -->
         <div class="bg-white rounded-lg shadow-lg overflow-hidden">
           <h2 class="text-xl font-semibold px-6 py-4 border-b bg-gray-50">
