@@ -43,11 +43,12 @@
     <!-- Toastify CSS -->
     <link
       rel="stylesheet"
-      href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css"
+      href="{{ url_for('static', filename='css/toastify.min.css') }}"
     />
+    <script src="{{ url_for('static', filename='js/toastify.min.js') }}"></script>
     <!-- Axios + Toastify -->
     <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
+    <script src="{{ url_for('static', filename='js/toastify.js') }}"></script>
   </head>
 
   <body class="bg-gray-100">
