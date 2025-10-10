@@ -1,7 +1,7 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from datetime import datetime, timezone
-from utils import logger
+from utils import db_transaction, logger
 from init_db import get_db
 
 users = Blueprint('users', __name__)
@@ -31,8 +31,8 @@ def get_active_task(cursor, user_id):
 @jwt_required()
 def create_task():
     try:
-        db = get_db()
-        cursor = db.cursor()
+        with db_transaction() as db:    
+            cursor = db.cursor()
         user_id = get_jwt_identity()
         data = request.get_json()
         print(data)
@@ -70,8 +70,8 @@ def create_task():
 @jwt_required()
 def start_existing_task(task_id):
     try:
-        db = get_db()
-        cursor = db.cursor()
+        with db_transaction() as db:
+            cursor = db.cursor()
         user_id = get_jwt_identity()
         now = datetime.now(timezone.utc).isoformat()
 
@@ -188,10 +188,10 @@ def start_existing_task(task_id):
 @jwt_required()
 def stop_task(task_id):
     try:
-        db = get_db()
-        cursor = db.cursor()
-        user_id = get_jwt_identity()
-        now = datetime.now(timezone.utc).isoformat()
+        with db_transaction() as db:
+            cursor = db.cursor()
+            user_id = get_jwt_identity()
+            now = datetime.now(timezone.utc).isoformat()
 
         # Update task
         cursor.execute("""
@@ -286,9 +286,9 @@ def get_user_tasks():
 @jwt_required()
 def delete_task(task_id):
     try:
-        db = get_db()
-        cursor = db.cursor()
-        user_id = get_jwt_identity()
+        with db_transaction() as db:    
+            cursor = db.cursor()
+            user_id = get_jwt_identity()
 
         cursor.execute("DELETE FROM tasks WHERE id = ? AND user_id = ?", (task_id, user_id))
         if cursor.rowcount == 0:
@@ -304,10 +304,10 @@ def delete_task(task_id):
 @jwt_required()
 def edit_task(task_id):
     try:
-        db = get_db()
-        cursor = db.cursor()
-        user_id = get_jwt_identity()
-        data = request.get_json()
+        with db_transaction() as db:    
+            cursor = db.cursor()
+            user_id = get_jwt_identity()
+            data = request.get_json()
 
         title = data.get('title')
         description = data.get('description')

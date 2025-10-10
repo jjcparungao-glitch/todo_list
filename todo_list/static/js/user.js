@@ -24,6 +24,37 @@ function formatTime(seconds) {
   const formattedMinutes = m.toString().padStart(2, "0");
   return `${formattedMinutes}:${s}`;
 }
+// calculate duration
+function calculateDuration(startTimeISO, endTimeISO) {
+  if (!startTimeISO || !endTimeISO) return "00:00:00";
+
+  try {
+    const start = new Date(startTimeISO);
+    const end = new Date(endTimeISO);
+
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+      console.error("Invalid time(s):", { startTimeISO, endTimeISO });
+      return "00:00:00";
+    }
+
+    const diffMs = end - start;
+    if (diffMs < 0) return "00:00:00"; // avoid negatives
+
+    const totalSeconds = Math.floor(diffMs / 1000);
+    const hours = Math.floor(totalSeconds / 3600)
+      .toString()
+      .padStart(2, "0");
+    const minutes = Math.floor((totalSeconds % 3600) / 60)
+      .toString()
+      .padStart(2, "0");
+    const seconds = (totalSeconds % 60).toString().padStart(2, "0");
+
+    return `${hours}:${minutes}:${seconds}`;
+  } catch (error) {
+    console.error("Error calculating duration:", error);
+    return "00:00:00";
+  }
+}
 
 // Calculate elapsed seconds since start time
 function calculateElapsedSeconds(startTimeISO) {
@@ -89,7 +120,7 @@ function swapButtonVisibility(state) {
   }
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async() => {
   // --- Sidebar functionality ---
   const sidebar = document.getElementById("sidebar");
   const enlargeBtn = document.getElementById("expand-sidebar");
@@ -102,6 +133,15 @@ document.addEventListener("DOMContentLoaded", () => {
   const mobileMenuBtn = document.getElementById("mobile-menu-btn");
   const mobileMenu = document.getElementById("mobile-menu");
   const mobileNavButtons = document.querySelectorAll(".mobile-nav-btn");
+  try {
+    await Post("/auth/refresh");
+    // Optionally, handle UI updates or errors here
+    console.log("Access token refreshed on reload.");
+  } catch (error) {
+    console.warn("Token refresh failed:", error);
+    // Optionally, redirect to login if refresh fails
+    window.location.href = "/login";
+  }
 
   // Toggle mobile menu
   if (mobileMenuBtn) {
@@ -221,9 +261,20 @@ document.addEventListener("DOMContentLoaded", () => {
   const confirmDeleteBtn = document.getElementById("confirm-delete");
 
   // Initial load of tasks and active task
-  fetchActiveTasks();
-  fetchTasks();
-  renderTaskCheckboxes();
+  (async function init() {
+    try {
+      const [active, taskList] = await Promise.all([
+        fetchActiveTasks(),
+        fetchTasks(),
+      ]);
+
+      renderTaskCheckboxes();
+      console.log("Initialization complete");
+    } catch (error) {
+      console.error("Initialization error:", error);
+      showToast("Error during initialization", "error");
+    }
+  })();
 
   // Handle task selection
   function handleTaskSelection(taskId) {
@@ -429,107 +480,113 @@ document.addEventListener("DOMContentLoaded", () => {
   async function fetchActiveTasks() {
     try {
       const res = await Get("/users/active");
-      console.log("Active task response:", res);
 
       if (res.success && res.task) {
-        // We have an active task
         activeTask = res.task;
         selectedTaskId = activeTask.id;
 
-        console.log("Active task found:", activeTask);
-
         if (activeTask.status === "in-progress") {
-          // Update UI for in-progress task
           updateTimerDisplay();
           swapButtonVisibility("in-progress");
-          runTimer(); // Auto-start timer for in-progress tasks
+          runTimer();
           showToast("Active task loaded", "success");
         } else {
           updateTimerDisplay();
           swapButtonVisibility("start");
         }
       } else {
-        // No active task found
-        console.log("No active tasks found");
-        updateTimerDisplay();
         activeTask = null;
         selectedTaskId = null;
+        updateTimerDisplay();
         swapButtonVisibility("start");
       }
+
+      return activeTask; // Return the active task for further use
     } catch (error) {
       console.error("Failed to fetch active tasks:", error);
       showToast("Error checking for active tasks", "error");
+      return null;
     }
   }
 
   async function fetchTasks() {
     try {
       const res = await Get("/users/tasks");
-      console.log("Fetched tasks:", res);
 
       if (res.success) {
         tasks = res.tasks || [];
         renderTasks();
         renderTaskCheckboxes();
+        return tasks; // s
       } else {
         showToast("Failed to load tasks", "error");
+        return [];
       }
     } catch (error) {
       showToast("Error loading tasks", "error");
       console.error(error);
+      return [];
     }
   }
-
   // Render task checkboxes in dashboard
-function renderTaskCheckboxes() {
-  const container = document.getElementById("task-selection");
-  if (!container) return;
+  function renderTaskCheckboxes() {
+    const container = document.getElementById("task-selection");
+    if (!container) return;
 
-  // Clear existing task cards except the "Add New Task" button
-  const existingCards = container.querySelectorAll(".task-card");
-  existingCards.forEach((card) => card.remove());
+    container.innerHTML = "";
 
-  // Only show pending and in-progress tasks
-  const availableTasks = tasks.filter(
-    (task) => task.status === "pending" || task.status === "in-progress"
-  );
+    const availableTasks = tasks.filter(
+      (task) => task.status === "pending" || task.status === "in-progress"
+    );
 
-  // If there's an active task, only its card should be enabled and checked
-  const isActive = !!activeTask;
-  const activeId = activeTask ? activeTask.id : null;
-
-  if (availableTasks.length === 0) {
-    const emptyMessage = document.createElement("div");
-    emptyMessage.className = "text-center text-gray-500 py-4";
-    emptyMessage.textContent = "No tasks available";
-    container.appendChild(emptyMessage);
-    return;
-  }
-
-  availableTasks.forEach((task) => {
-    const isSelected = activeId && task.id == activeId;
-    const isInProgress = task.status === "in-progress";
-
-    const label = document.createElement("label");
-    label.className = `task-card flex items-center justify-between p-3 bg-white rounded shadow cursor-pointer hover:bg-gray-100 transition mb-2 ${
-      isActive && !isSelected ? "opacity-50 cursor-not-allowed" : ""
-    } ${isInProgress ? "border-l-4 border-yellow-500" : ""}`;
-
-    // Determine status text and color
-    let statusText, statusColor;
-    if (task.status === "in-progress") {
-      statusText = "In Progress";
-      statusColor = "text-yellow-600";
-    } else {
-      statusText = "Pending";
-      statusColor = "text-blue-600";
+    if (availableTasks.length === 0) {
+      const emptyMessage = document.createElement("div");
+      emptyMessage.className = "text-center text-gray-500 py-4";
+      emptyMessage.textContent = "No tasks available";
+      container.appendChild(emptyMessage);
+      return;
     }
 
-    label.innerHTML = `
+    // ✅ Sort so that "in-progress" tasks appear at the top
+    availableTasks.sort((a, b) => {
+      if (a.status === "in-progress" && b.status !== "in-progress") return -1;
+      if (a.status !== "in-progress" && b.status === "in-progress") return 1;
+      return 0;
+    });
+
+    availableTasks.forEach((task) => {
+      const isSelected = selectedTaskId && task.id == selectedTaskId;
+      const isActive = activeTask && activeTask.status === "in-progress";
+      const isInProgress = task.status === "in-progress";
+
+      const label = document.createElement("label");
+      label.className = `task-card flex items-center justify-between p-3 bg-white rounded shadow cursor-pointer hover:bg-gray-100 transition mb-2 ${
+        isActive && !isSelected ? "opacity-50 cursor-not-allowed" : ""
+      } ${isInProgress ? "border-l-4 border-yellow-500" : ""}`;
+
+      let statusText, statusColor;
+      if (task.status === "in-progress") {
+        statusText = "In Progress";
+        statusColor = "text-yellow-600";
+      } else {
+        statusText = "Pending";
+        statusColor = "text-blue-600";
+      }
+
+      label.innerHTML = `
       <div class="flex items-center gap-2">
-        <input type="checkbox" class="hidden task-checkbox" data-task-id="${task.id}" ${isSelected ? "checked" : ""} ${isActive && !isSelected ? "disabled" : ""} />
-        <span class="checkmark w-6 h-6 rounded-full border-2 flex items-center justify-center ${isSelected ? "border-blue-500 bg-blue-50" : "border-gray-300"}">
-          <i class="fas fa-check text-xs text-blue-500 ${isSelected ? "" : "hidden"}"></i>
+        <input type="checkbox" class="hidden task-checkbox" data-task-id="${
+          task.id
+        }"
+          ${isSelected ? "checked" : ""} ${
+        isActive && !isSelected ? "disabled" : ""
+      }/>
+        <span class="checkmark w-6 h-6 rounded-full border-2 flex items-center justify-center ${
+          isSelected ? "border-blue-500 bg-blue-50" : "border-gray-300"
+        }">
+          <i class="fas fa-check text-xs text-blue-500 ${
+            isSelected ? "" : "hidden"
+          }"></i>
         </span>
         <div>
           <div class="font-semibold">${escapeHTML(task.title)}</div>
@@ -541,11 +598,11 @@ function renderTaskCheckboxes() {
       </div>
     `;
 
-    container.appendChild(label);
-  });
+      container.appendChild(label);
+    });
 
-  setupTaskCardListeners();
-}
+    setupTaskCardListeners();
+  }
 
   // ===== UI RENDERING =====
   function renderTasks() {
@@ -671,13 +728,15 @@ function renderTaskCheckboxes() {
           <td class="px-6 py-4 text-sm text-gray-700">${escapeHTML(
             task.description || ""
           )}</td>
-          <td class="px-6 py-4 text-sm text-gray-700">
-            ${
-              task.start_time
-                ? new Date(task.start_time).toLocaleString()
-                : "Not started"
-            }
-          </td>
+            <td class="px-6 py-4 text-sm text-gray-700">
+              ${
+                task.start_time && task.end_time
+                  ? calculateDuration(task.start_time, task.end_time)
+                  : task.start_time && !task.end_time
+                  ? "In progress"
+                  : "Not started"
+              }
+            </td>
           <td class="px-6 py-4 text-left">${statusBadge}</td>
           <td class="px-6 py-4 text-center">
             <button class="edit-task-btn text-blue-600 hover:text-blue-800 mx-1" data-id="${
@@ -782,13 +841,19 @@ function renderTaskCheckboxes() {
     // Get form values
     const title = document.getElementById("task-title").value;
     const description = document.getElementById("task-description").value;
+    const submitBtn = document.getElementById("submit-task-btn");
 
     // Validate input
     if (!title) {
       showToast("Please enter a task title", "error");
       return;
     }
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
 
+    // Also disable the cancel button to prevent closing during submission
+    const cancelBtn = document.getElementById("close-task-modal");
+    if (cancelBtn) cancelBtn.disabled = true;
     // Prepare data object
     const taskData = {
       title: title,
@@ -796,11 +861,16 @@ function renderTaskCheckboxes() {
     };
 
     // Submit to backend based on whether it's a new or edited task
-    if (selectedTaskId) {
-      updateTask(selectedTaskId, taskData);
-    } else {
-      createTask(taskData);
-    }
+    const submitPromise = selectedTaskId
+      ? updateTask(selectedTaskId, taskData)
+      : createTask(taskData);
+
+    submitPromise.finally(() => {
+      // Re-enable buttons regardless of success/failure
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = "Save";
+      if (cancelBtn) cancelBtn.disabled = false;
+    });
   }
 
   [taskModal, deleteModal].forEach((modal) => {

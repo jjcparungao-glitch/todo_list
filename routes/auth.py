@@ -1,5 +1,5 @@
 from flask import Blueprint, jsonify, request
-from utils import validate_email, validate_password, validate_status, hash_password, logger, verify_password
+from utils import validate_email, validate_password, validate_status, hash_password, logger, verify_password,db_transaction
 from init_db import get_db
 from flask_jwt_extended import (
     create_access_token, create_refresh_token, jwt_required, get_jwt_identity,
@@ -11,9 +11,11 @@ auth = Blueprint('auth', __name__)
 @auth.route('/login', methods=['POST'])
 def login():
     try:
-        data = request.get_json() or {}
-        db = get_db()
-        cursor = db.cursor()
+        data = request.get_json()
+        if not data:
+            return jsonify({'success': False, 'message': 'No input data provided'}), 400
+        with db_transaction() as db:
+            cursor = db.cursor()
 
         email = (data.get('email') or '').strip().lower()
         password = data.get('password') or ''
@@ -67,11 +69,11 @@ def signup():
         if role not in ('admin', 'user'):
             return jsonify({'success': False, 'message': 'Invalid role'}), 400
 
-        db = get_db()
-        cursor = db.cursor()
-        cursor.execute('SELECT id FROM users WHERE email = ?', (email,))
-        if cursor.fetchone():
-            return jsonify({'success': False, 'message': 'Email already exists'}), 400
+        with db_transaction() as db:
+            cursor = db.cursor()
+            cursor.execute('SELECT id FROM users WHERE email = ?', (email,))
+            if cursor.fetchone():
+                return jsonify({'success': False, 'message': 'Email already exists'}), 400
 
         hashed_password = hash_password(password)
         cursor.execute('''
@@ -108,11 +110,11 @@ def refresh():
 def logout():
     try:
         j = get_jwt()  # contains jti, type, exp
-        db = get_db()
-        cursor = db.cursor()
-        cursor.execute(
-            "INSERT OR IGNORE INTO token_blocklist (jti, type, expires_at) VALUES (?, ?, ?)",
-            (j["jti"], j.get("type", "access"), int(j["exp"]))
+        with db_transaction() as db:
+            cursor = db.cursor()
+            cursor.execute(
+                "INSERT OR IGNORE INTO token_blocklist (jti, type, expires_at) VALUES (?, ?, ?)",
+                (j["jti"], j.get("type", "access"), int(j["exp"]))
         )
         user_id = get_jwt_identity()
         cursor.execute('INSERT INTO activity_logs (user_id, action) VALUES (?, ?)', (user_id, 'logout'))

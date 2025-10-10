@@ -4,7 +4,7 @@ import { Post, Get, Put, Delete, Patch } from "./api.js";
 let selectedUserId = null;
 let users = [];
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async() => {
   // --- Sidebar functionality ---
   const sidebar = document.getElementById("sidebar");
   const enlargeBtn = document.getElementById("expand-sidebar");
@@ -22,6 +22,15 @@ document.addEventListener("DOMContentLoaded", () => {
   const mobileMenu = document.getElementById("mobile-menu");
   const mobileNavButtons = document.querySelectorAll(".mobile-nav-btn");
 
+  try {
+    await Post("/auth/refresh");
+    // Optionally, handle UI updates or errors here
+    console.log("Access token refreshed on reload.");
+  } catch (error) {
+    console.warn("Token refresh failed:", error);
+    // Optionally, redirect to login if refresh fails
+    window.location.href = "/login";
+  }
   // Toggle mobile menu
   if (mobileMenuBtn) {
     mobileMenuBtn.addEventListener("click", () => {
@@ -60,7 +69,7 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     });
   });
-  
+
   // Reports button click event
   if (reportsBtn) {
     reportsBtn.addEventListener("click", () => {
@@ -85,23 +94,23 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // Sidebar collapse/expand
-enlargeBtn.addEventListener("click", () => {
-  sidebar.classList.add("sidebar-collapsed");
-  mainContent.classList.add("main-collapsed");  
-  mainContent.classList.remove("md:ml-64");    
-  enlargeBtn.classList.add("hidden");
-  minimizeBtn.classList.remove("hidden");
-  sidebarTitle.classList.add("opacity-0", "scale-0", "hidden");
-});
+  enlargeBtn.addEventListener("click", () => {
+    sidebar.classList.add("sidebar-collapsed");
+    mainContent.classList.add("main-collapsed");
+    mainContent.classList.remove("md:ml-64");
+    enlargeBtn.classList.add("hidden");
+    minimizeBtn.classList.remove("hidden");
+    sidebarTitle.classList.add("opacity-0", "scale-0", "hidden");
+  });
 
-minimizeBtn.addEventListener("click", () => {
-  sidebar.classList.remove("sidebar-collapsed");
-  mainContent.classList.remove("main-collapsed"); 
-  mainContent.classList.add("md:ml-64");        
-  minimizeBtn.classList.add("hidden");
-  enlargeBtn.classList.remove("hidden");
-  sidebarTitle.classList.remove("opacity-0", "scale-0", "hidden");
-});
+  minimizeBtn.addEventListener("click", () => {
+    sidebar.classList.remove("sidebar-collapsed");
+    mainContent.classList.remove("main-collapsed");
+    mainContent.classList.add("md:ml-64");
+    minimizeBtn.classList.add("hidden");
+    enlargeBtn.classList.remove("hidden");
+    sidebarTitle.classList.remove("opacity-0", "scale-0", "hidden");
+  });
 
   // --- Default Dashboard View ---
   const dashboardButton = document.getElementById("dashboard-btn");
@@ -304,138 +313,179 @@ minimizeBtn.addEventListener("click", () => {
   }
   // ===== UI RENDERING =====
 
-function renderUsers() {
-  userTableBody.innerHTML = "";
+  function renderUsers() {
+    userTableBody.innerHTML = "";
 
-  if (users.length === 0) {
-    userTableBody.classList.add("hidden");
-    emptyUserState.classList.remove("hidden");
-    return;
-  }
+    if (users.length === 0) {
+      userTableBody.classList.add("hidden");
+      emptyUserState.classList.remove("hidden");
+      return;
+    }
 
-  userTableBody.classList.remove("hidden");
-  emptyUserState.classList.add("hidden");
+    userTableBody.classList.remove("hidden");
+    emptyUserState.classList.add("hidden");
 
-  // Check if we're on mobile (screen width less than 768px)
-  const isMobile = window.innerWidth < 768;
-  
-  if (isMobile) {
-    // Mobile stacked cards view
-    const tableContainer = userTableBody.closest('.overflow-x-auto');
-    if (tableContainer) {
-      const cardContainer = document.createElement('div');
-      cardContainer.className = 'grid grid-cols-1 gap-4 py-4 px-2';
-      cardContainer.id = 'user-cards-container';
-      
-      users.forEach((user) => {
-        const card = document.createElement('div');
-        card.className = 'bg-white p-4 rounded-lg shadow border border-gray-100 hover:shadow-md transition-shadow';
-        
-        const statusBadge = 
-          user.status === "active"
-            ? '<span class="px-2 py-1 bg-green-100 text-green-800 rounded-full text-xs">Active</span>'
-            : '<span class="px-2 py-1 bg-red-100 text-red-800 rounded-full text-xs">Inactive</span>';
-            
-        card.innerHTML = `
+    // Check if we're on mobile (screen width less than 768px)
+    const isMobile = window.innerWidth < 768;
+
+    if (isMobile) {
+      // Mobile stacked cards view
+      const tableContainer = userTableBody.closest(".overflow-x-auto");
+      if (tableContainer) {
+        const cardContainer = document.createElement("div");
+        cardContainer.className = "grid grid-cols-1 gap-4 py-4 px-2";
+        cardContainer.id = "user-cards-container";
+
+        users.forEach((user) => {
+          const card = document.createElement("div");
+          card.className =
+            "bg-white p-4 rounded-lg shadow border border-gray-100 hover:shadow-md transition-shadow";
+
+          const statusBadge =
+            user.status === "active"
+              ? '<span class="px-2 py-1 bg-green-100 text-green-800 rounded-full text-xs">Active</span>'
+              : '<span class="px-2 py-1 bg-red-100 text-red-800 rounded-full text-xs">Inactive</span>';
+
+          card.innerHTML = `
           <div class="flex justify-between items-start mb-3">
-            <h3 class="font-semibold text-lg text-gray-800">${escapeHTML(user.full_name)}</h3>
+            <h3 class="font-semibold text-lg text-gray-800">${escapeHTML(
+              user.full_name
+            )}</h3>
             ${statusBadge}
           </div>
           <div class="space-y-2 mb-4">
-            <p class="text-sm"><span class="font-medium text-gray-500">ID:</span> ${escapeHTML(user.id)}</p>
-            <p class="text-sm"><span class="font-medium text-gray-500">Email:</span> ${escapeHTML(user.email)}</p>
-            <p class="text-sm"><span class="font-medium text-gray-500">Role:</span> <span class="capitalize">${escapeHTML(user.role)}</span></p>
+            <p class="text-sm"><span class="font-medium text-gray-500">ID:</span> ${escapeHTML(
+              user.id
+            )}</p>
+            <p class="text-sm"><span class="font-medium text-gray-500">Email:</span> ${escapeHTML(
+              user.email
+            )}</p>
+            <p class="text-sm"><span class="font-medium text-gray-500">Role:</span> <span class="capitalize">${escapeHTML(
+              user.role
+            )}</span></p>
           </div>
           <div class="flex justify-end space-x-2 border-t pt-3">
-            <button class="edit-user-btn text-blue-600 hover:text-blue-800 p-2" data-id="${user.id}">
+            <button class="edit-user-btn text-blue-600 hover:text-blue-800 p-2" data-id="${
+              user.id
+            }">
               <i class="fas fa-edit"></i>
             </button>
-            <button class="status-user-btn text-${user.status === "active" ? "green" : "gray"}-600 hover:text-${user.status === "active" ? "green" : "gray"}-800 p-2" data-id="${user.id}">
-              <i class="fas fa-${user.status === "active" ? "toggle-on" : "toggle-off"}"></i>
+            <button class="status-user-btn text-${
+              user.status === "active" ? "green" : "gray"
+            }-600 hover:text-${
+            user.status === "active" ? "green" : "gray"
+          }-800 p-2" data-id="${user.id}">
+              <i class="fas fa-${
+                user.status === "active" ? "toggle-on" : "toggle-off"
+              }"></i>
             </button>
-            <button class="delete-user-btn text-red-600 hover:text-red-800 p-2" data-id="${user.id}">
+            <button class="delete-user-btn text-red-600 hover:text-red-800 p-2" data-id="${
+              user.id
+            }">
               <i class="fas fa-trash-alt"></i>
             </button>
           </div>
         `;
-        
-        cardContainer.appendChild(card);
-      });
-      
-      // Replace table with cards
-      const oldCards = document.getElementById('user-cards-container');
-      if (oldCards) oldCards.remove();
-      
-      tableContainer.parentNode.insertBefore(cardContainer, tableContainer);
-      tableContainer.classList.add('hidden', 'md:block');
-    }
-  } else {
-    // Desktop table view - show table and remove cards if they exist
-    const tableContainer = userTableBody.closest('.overflow-x-auto');
-    const cardContainer = document.getElementById('user-cards-container');
-    
-    if (tableContainer) tableContainer.classList.remove('hidden', 'md:block');
-    if (cardContainer) cardContainer.remove();
-    
-    // Standard table rendering
-    users.forEach((user) => {
-      const row = document.createElement("tr");
-      row.className = "hover:bg-gray-50";
 
-      const statusBadge =
-        user.status === "active"
-          ? '<span class="px-2 py-1 bg-green-100 text-green-800 rounded-full text-xs">Active</span>'
-          : '<span class="px-2 py-1 bg-red-100 text-red-800 rounded-full text-xs">Inactive</span>';
+          cardContainer.appendChild(card);
+        });
 
-      row.innerHTML = `
-        <td class="px-6 py-4 text-sm font-medium text-gray-900">${escapeHTML(user.id)}</td>
-        <td class="px-6 py-4 text-sm text-gray-700">${escapeHTML(user.full_name)}</td>
-        <td class="px-6 py-4 text-sm text-gray-700">${escapeHTML(user.email)}</td>
-        <td class="px-6 py-4 text-sm text-gray-700 capitalize">${escapeHTML(user.role)}</td>
+        // Replace table with cards
+        const oldCards = document.getElementById("user-cards-container");
+        if (oldCards) oldCards.remove();
+
+        tableContainer.parentNode.insertBefore(cardContainer, tableContainer);
+        tableContainer.classList.add("hidden", "md:block");
+      }
+    } else {
+      // Desktop table view - show table and remove cards if they exist
+      const tableContainer = userTableBody.closest(".overflow-x-auto");
+      const cardContainer = document.getElementById("user-cards-container");
+
+      if (tableContainer) tableContainer.classList.remove("hidden", "md:block");
+      if (cardContainer) cardContainer.remove();
+
+      // Standard table rendering
+      users.forEach((user) => {
+        const row = document.createElement("tr");
+        row.className = "hover:bg-gray-50";
+
+        const statusBadge =
+          user.status === "active"
+            ? '<span class="px-2 py-1 bg-green-100 text-green-800 rounded-full text-xs">Active</span>'
+            : '<span class="px-2 py-1 bg-red-100 text-red-800 rounded-full text-xs">Inactive</span>';
+
+        row.innerHTML = `
+        <td class="px-6 py-4 text-sm font-medium text-gray-900">${escapeHTML(
+          user.id
+        )}</td>
+        <td class="px-6 py-4 text-sm text-gray-700">${escapeHTML(
+          user.full_name
+        )}</td>
+        <td class="px-6 py-4 text-sm text-gray-700">${escapeHTML(
+          user.email
+        )}</td>
+        <td class="px-6 py-4 text-sm text-gray-700 capitalize">${escapeHTML(
+          user.role
+        )}</td>
         <td class="px-6 py-4 text-left">${statusBadge}</td>
         <td class="px-6 py-4 text-center">
-          <button class="edit-user-btn text-blue-600 hover:text-blue-800 mx-1" data-id="${user.id}">
+          <button class="edit-user-btn text-blue-600 hover:text-blue-800 mx-1" data-id="${
+            user.id
+          }">
             <i class="fas fa-edit text-lg"></i>
           </button>
-          <button class="status-user-btn text-${user.status === "active" ? "green" : "gray"}-600 hover:text-${user.status === "active" ? "green" : "gray"}-800 mx-1" data-id="${user.id}">
-            <i class="fas fa-${user.status === "active" ? "toggle-on" : "toggle-off"} text-lg"></i>
+          <button class="status-user-btn text-${
+            user.status === "active" ? "green" : "gray"
+          }-600 hover:text-${
+          user.status === "active" ? "green" : "gray"
+        }-800 mx-1" data-id="${user.id}">
+            <i class="fas fa-${
+              user.status === "active" ? "toggle-on" : "toggle-off"
+            } text-lg"></i>
           </button>
-          <button class="delete-user-btn text-red-600 hover:text-red-800 mx-1" data-id="${user.id}">
+          <button class="delete-user-btn text-red-600 hover:text-red-800 mx-1" data-id="${
+            user.id
+          }">
             <i class="fas fa-trash-alt text-lg"></i>
           </button>
         </td>
       `;
 
-      userTableBody.appendChild(row);
+        userTableBody.appendChild(row);
+      });
+    }
+
+    addUserActionListeners();
+  }
+
+  // Update addUserActionListeners function to handle both table and cards
+  function addUserActionListeners() {
+    document.querySelectorAll(".edit-user-btn").forEach((btn) => {
+      btn.addEventListener("click", () => editUser(btn.dataset.id));
+    });
+    document.querySelectorAll(".delete-user-btn").forEach((btn) => {
+      btn.addEventListener("click", () =>
+        openDeleteConfirmation(btn.dataset.id)
+      );
+    });
+    document.querySelectorAll(".status-user-btn").forEach((btn) => {
+      btn.addEventListener("click", () =>
+        openStatusChangeConfirmation(btn.dataset.id)
+      );
     });
   }
 
-  addUserActionListeners();
-}
-
-// Update addUserActionListeners function to handle both table and cards
-function addUserActionListeners() {
-  document.querySelectorAll(".edit-user-btn").forEach((btn) => {
-    btn.addEventListener("click", () => editUser(btn.dataset.id));
+  // Add window resize listener to handle switching between views
+  window.addEventListener("resize", function () {
+    // Debounce the resize event to avoid excessive rendering
+    clearTimeout(window.resizeTimer);
+    window.resizeTimer = setTimeout(function () {
+      if (users && users.length > 0) {
+        renderUsers();
+      }
+    }, 250);
   });
-  document.querySelectorAll(".delete-user-btn").forEach((btn) => {
-    btn.addEventListener("click", () => openDeleteConfirmation(btn.dataset.id));
-  });
-  document.querySelectorAll(".status-user-btn").forEach((btn) => {
-    btn.addEventListener("click", () => openStatusChangeConfirmation(btn.dataset.id));
-  });
-}
-
-// Add window resize listener to handle switching between views
-window.addEventListener('resize', function() {
-  // Debounce the resize event to avoid excessive rendering
-  clearTimeout(window.resizeTimer);
-  window.resizeTimer = setTimeout(function() {
-    if (users && users.length > 0) {
-      renderUsers();
-    }
-  }, 250);
-});
   function escapeHTML(text) {
     const div = document.createElement("div");
     div.textContent = text;
@@ -493,23 +543,44 @@ window.addEventListener('resize', function() {
   }
 
   // ===== FORM SUBMISSION =====
-  function handleUserFormSubmit(e) {
+  async function handleUserFormSubmit(e) {
     e.preventDefault();
-    const formData = new FormData(userForm);
-    const userData = {
-      full_name: formData.get("full_name"),
-      email: formData.get("email"),
-      role: formData.get("role"),
-    };
 
-    const password = formData.get("password");
-    if (password && password.trim() !== "") userData.password = password;
+    const submitBtn = userForm.querySelector('button[type="submit"]');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.classList.add("opacity-50", "cursor-not-allowed");
+    }
 
-    if (selectedUserId) {
-      updateUser(selectedUserId, userData);
-    } else {
-      if (!userData.password) return showToast("Password is required", "error");
-      createUser(userData);
+    try {
+      const formData = new FormData(userForm);
+      const userData = {
+        full_name: formData.get("full_name"),
+        email: formData.get("email"),
+        role: formData.get("role"),
+      };
+
+      const password = formData.get("password");
+      if (password && password.trim() !== "") userData.password = password;
+
+      if (selectedUserId) {
+        await updateUser(selectedUserId, userData);
+      } else {
+        if (!userData.password) {
+          showToast("Password is required", "error");
+          return;
+        }
+        await createUser(userData);
+      }
+    } catch (err) {
+      console.error("Error submitting user form:", err);
+      showToast("Something went wrong. Please try again.", "error");
+    } finally {
+      
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.classList.remove("opacity-50", "cursor-not-allowed");
+      }
     }
   }
 

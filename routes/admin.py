@@ -1,8 +1,9 @@
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt, get_jwt_identity, verify_jwt_in_request
-from utils import (validate_email, validate_password, validate_status, hash_password, logger, admin_required)
+from utils import (validate_email, validate_password, validate_status, hash_password, logger, admin_required, db_transaction)
 import sqlite3
 from init_db import get_db
+
 admin = Blueprint('admin', __name__)
 
 def current_user():
@@ -81,9 +82,8 @@ def create_user():
             return jsonify({'success': False, 'message': error_msg}), 400
 
         hashed_password = hash_password(password)
-
-        db = get_db()
-        cursor = db.cursor()
+        with db_transaction() as db:
+            cursor = db.cursor()
         admin_id = get_jwt_identity()
         # check if email exists
         cursor.execute('SELECT id FROM users WHERE email = ?', (email,))
@@ -131,12 +131,11 @@ def update_user(user_id):
         data = request.get_json()
         if not data:
             return jsonify({'success': False, 'message': 'No input data provided'}), 400
-
-        db = get_db()
-        cursor = db.cursor()
-        cursor.execute('SELECT id FROM users WHERE id = ?', (user_id,))
-        if not cursor.fetchone():
-            return jsonify({'success': False, 'message': 'User not found'}), 404
+        with db_transaction() as db:    
+            cursor = db.cursor()
+            cursor.execute('SELECT id FROM users WHERE id = ?', (user_id,))
+            if not cursor.fetchone():
+                return jsonify({'success': False, 'message': 'User not found'}), 404
 
         update_fields, params = [], []
 
@@ -219,8 +218,8 @@ def update_user(user_id):
 @admin_required
 def delete_user(user_id):
     try:
-        db = get_db()
-        cursor = db.cursor()
+        with db_transaction() as db:
+            cursor = db.cursor()
 
         # check if user exists
         cursor.execute('SELECT id, email FROM users WHERE id = ?', (user_id,))
@@ -253,8 +252,8 @@ def delete_user(user_id):
 @admin_required
 def update_user_status(user_id):
     try:
-        db = get_db()
-        cursor = db.cursor()
+        with db_transaction() as db:
+            cursor = db.cursor()
 
         # check if user exists
         cursor.execute('SELECT id FROM users WHERE id = ?', (user_id,))
