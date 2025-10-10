@@ -3,13 +3,15 @@ from dotenv import load_dotenv
 import os
 from init_db import close_db, get_db
 from flask_jwt_extended import JWTManager
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 from datetime import timedelta
 
 load_dotenv()
 
 def create_app():
     app = Flask(__name__)
-
+    limiter = Limiter(get_remote_address, app=app)
     # --- Config ---
     app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'devsecret')
     app.config['JWT_SECRET_KEY'] = os.getenv('JWT_SECRET', 'devsecret')

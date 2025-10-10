@@ -187,3 +187,15 @@ def calculate_completion_time_minutes(start_time, end_time):
     except Exception as e:
         logger.error(f"Error calculating completion time: {e}")
         return None
+    
+
+def sanitize_full_name(name):
+    # Remove HTML tags
+    name = re.sub(r'<.*?>', '', name)
+    # Remove any script tags or suspicious input
+    name = re.sub(r'(script|on\w+)', '', name, flags=re.IGNORECASE)
+    # Limit to 100 characters
+    name = name[:100]
+    # Optionally, allow only letters, spaces, hyphens, apostrophes, and periods
+    name = re.sub(r"[^a-zA-Z\s\-'.]", '', name)
+    return name

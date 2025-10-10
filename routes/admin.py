@@ -1,6 +1,7 @@
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt, get_jwt_identity, verify_jwt_in_request
-from utils import (validate_email, validate_password, validate_status, hash_password, logger, admin_required, db_transaction)
+from flask_limiter import Limiter
+from utils import (sanitize_full_name, validate_email, validate_password, validate_status, hash_password, logger, admin_required, db_transaction)
 import sqlite3
 from init_db import get_db
 
@@ -55,6 +56,7 @@ def get_users():
 
 # CREATE new user
 @admin.route('/users/create', methods=['POST'])
+@Limiter.limit("10 per minute")
 @admin_required
 def create_user():
     try:
@@ -65,7 +67,7 @@ def create_user():
         email = data.get('email', '').strip()
         password = data.get('password', '')
         role = data.get('role', '').strip().lower()
-        full_name = data.get('full_name', '').strip()
+        full_name = sanitize_full_name(data.get('full_name', '').strip())
         status = data.get('status', 'active').strip().lower()
 
         # validations
@@ -76,7 +78,8 @@ def create_user():
         is_valid_password, error_msg = validate_password(password)
         if not is_valid_password:
             return jsonify({'success': False, 'message': error_msg}), 400
-
+        if role not in ['admin', 'user']:
+            return jsonify({'success': False, 'message': 'Invalid role'}), 400
         is_valid_status, error_msg = validate_status(status)
         if not is_valid_status:
             return jsonify({'success': False, 'message': error_msg}), 400
@@ -125,6 +128,7 @@ def create_user():
 
 # UPDATE user
 @admin.route('/users/update/<int:user_id>', methods=['PUT'])
+@Limiter.limit("10 per minute")
 @admin_required
 def update_user(user_id):
     try:
@@ -164,6 +168,8 @@ def update_user(user_id):
         # role
         if 'role' in data:
             role = data['role'].strip().lower()
+            if role not in ['admin', 'user']:
+                return jsonify({'success': False, 'message': 'Invalid role'}), 400
             update_fields.append('role = ?')
             params.append(role)
 
@@ -215,6 +221,7 @@ def update_user(user_id):
 
 # DELETE user
 @admin.route('/users/delete/<int:user_id>', methods=['DELETE'])
+
 @admin_required
 def delete_user(user_id):
     try:
@@ -249,6 +256,7 @@ def delete_user(user_id):
 
 #update status only
 @admin.route('/users/status/<int:user_id>', methods=['PATCH'])
+@Limiter.limit("10 per minute")
 @admin_required
 def update_user_status(user_id):
     try:
